@@ -16,7 +16,11 @@ fn decode(png: &[u8]) -> Icon {
         .to_rgba8();
     let (width, height) = img.dimensions();
     let data = img.pixels().flat_map(|p| [p[3], p[0], p[1], p[2]]).collect();
-    Icon { width: width as i32, height: height as i32, data }
+    Icon {
+        width: width as i32,
+        height: height as i32,
+        data,
+    }
 }
 
 /// Icon for the noise mode; `None` = not connected.

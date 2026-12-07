@@ -20,7 +20,12 @@ pub struct Frame {
 
 impl Frame {
     pub fn new(version: u8, vendor: u16, cmd: u16, payload: impl Into<Vec<u8>>) -> Self {
-        Self { version, vendor, cmd, payload: payload.into() }
+        Self {
+            version,
+            vendor,
+            cmd,
+            payload: payload.into(),
+        }
     }
 
     /// Encode with flags `00` and an 8-bit length; payloads must be <= 255 bytes.
@@ -91,7 +96,10 @@ mod tests {
     use super::*;
 
     fn hex(s: &str) -> Vec<u8> {
-        (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
     }
 
     #[test]
@@ -101,7 +109,10 @@ mod tests {
 
     #[test]
     fn encodes_tws4_anc_set() {
-        assert_eq!(Frame::new(3, VIVO, 0x0130, [0x00, 0x03, 0x01]).encode(), hex("FF030003001B0130000301"));
+        assert_eq!(
+            Frame::new(3, VIVO, 0x0130, [0x00, 0x03, 0x01]).encode(),
+            hex("FF030003001B0130000301")
+        );
     }
 
     #[test]

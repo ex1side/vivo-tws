@@ -2,15 +2,15 @@
 
 use std::io;
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::unix::OwnedWriteHalf;
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{broadcast, mpsc, watch};
-use vivo_ipc::{parse_line, send_line, Event, Request, Response, ROLE_GUI};
-use vivo_proto::{parse_mode, parse_setting, Mode, State};
+use vivo_ipc::{Event, ROLE_GUI, Request, Response, parse_line, send_line};
+use vivo_proto::{Mode, State, parse_mode, parse_setting};
 
 use crate::config::Config;
 use crate::session::SessionHandle;
@@ -43,7 +43,11 @@ pub struct Windows {
 impl Windows {
     /// `launch` receives one `()` per window that should be started.
     pub fn new(launch: mpsc::Sender<()>) -> Windows {
-        Windows { guis: Arc::new(AtomicUsize::new(0)), raise: broadcast::channel(4).0, launch }
+        Windows {
+            guis: Arc::new(AtomicUsize::new(0)),
+            raise: broadcast::channel(4).0,
+            launch,
+        }
     }
 
     /// Raise the open window (returns true), else request a launch when `launch` is set.
@@ -88,7 +92,12 @@ pub async fn serve(
     cfg: watch::Receiver<Config>,
     windows: Windows,
 ) {
-    let ctx = Ctx { state, handle, cfg, windows };
+    let ctx = Ctx {
+        state,
+        handle,
+        cfg,
+        windows,
+    };
     loop {
         match listener.accept().await {
             Ok((stream, _)) => {
@@ -136,7 +145,10 @@ async fn handle_request(request: Request, ctx: &Ctx) -> Response {
     let result = match request {
         Request::OpenWindow { launch } => {
             let raised = ctx.windows.open(launch.unwrap_or(true));
-            return Response { raised: Some(raised), ..Response::state(ctx.state.borrow().clone()) };
+            return Response {
+                raised: Some(raised),
+                ..Response::state(ctx.state.borrow().clone())
+            };
         }
         Request::Status => Ok(()),
         Request::Set { key, value } => match parse_setting(&key, &value) {
@@ -174,7 +186,10 @@ fn toggle_order(modes: Option<Vec<String>>, cfg: &Config) -> Result<Vec<Mode>, S
     match modes {
         None => Ok(cfg.toggle_modes.clone()),
         Some(list) if list.is_empty() => Ok(cfg.toggle_modes.clone()),
-        Some(list) => list.iter().map(|m| parse_mode(m).ok_or_else(|| format!("unknown mode {m}"))).collect(),
+        Some(list) => list
+            .iter()
+            .map(|m| parse_mode(m).ok_or_else(|| format!("unknown mode {m}")))
+            .collect(),
     }
 }
 
@@ -197,10 +212,11 @@ async fn subscribe(
         let raised = async {
             match raise.as_mut() {
                 // Ok or Lagged: a raise was requested. Closed: never fires again.
-                Some(rx) => match rx.recv().await {
-                    Err(broadcast::error::RecvError::Closed) => std::future::pending().await,
-                    _ => (),
-                },
+                Some(rx) => {
+                    if let Err(broadcast::error::RecvError::Closed) = rx.recv().await {
+                        std::future::pending().await
+                    }
+                }
                 None => std::future::pending().await,
             }
         };

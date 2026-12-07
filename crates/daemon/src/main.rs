@@ -2,11 +2,11 @@ use std::process::ExitCode;
 
 use clap::Parser;
 
-use tokio::signal::unix::{signal, SignalKind};
+use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::{mpsc, watch};
 use vivo_proto::State;
-use vivo_tws::config::{self, Config};
 use vivo_tws::cli::{self, Cli, Cmd};
+use vivo_tws::config::{self, Config};
 use vivo_tws::{link, notify, server, tray};
 
 #[tokio::main]
@@ -38,7 +38,13 @@ async fn daemon(no_tray: bool) -> ExitCode {
     tokio::spawn(notify::run_notifier(state_rx.clone(), cfg_rx.clone()));
     let (quit_tx, mut quit_rx) = mpsc::channel(1);
     if tray_enabled {
-        tokio::spawn(tray::run_tray(state_rx.clone(), slot_rx.clone(), cfg_rx.clone(), windows.clone(), quit_tx));
+        tokio::spawn(tray::run_tray(
+            state_rx.clone(),
+            slot_rx.clone(),
+            cfg_rx.clone(),
+            windows.clone(),
+            quit_tx,
+        ));
     }
     tokio::spawn(link::run_link(cfg_rx.clone(), state_tx, slot_tx));
     tokio::spawn(server::serve(listener, state_rx, slot_rx, cfg_rx, windows));
@@ -64,7 +70,8 @@ async fn daemon(no_tray: bool) -> ExitCode {
             _ = hup.recv() => { cfg_tx.send_replace(Config::load(&cfg_path)); }
             _ = term.recv() => break,
             _ = int.recv() => break,
-            _ = quit_rx.recv() => break,
+            // None = the tray stopped (e.g. no tray host): keep running, only an explicit Quit exits
+            Some(()) = quit_rx.recv() => break,
         }
     }
     let _ = std::fs::remove_file(&sock);

@@ -59,7 +59,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         // SAFETY: the only test in this binary that touches XDG_CACHE_HOME.
         unsafe { std::env::set_var("XDG_CACHE_HOME", dir.path()) };
-        std::fs::write(dir.path().join("vivo-tws.json"), r#"{"channels":{"AA":11},"firmware":{"AA":"2.60.1"}}"#).unwrap();
+        std::fs::write(
+            dir.path().join("vivo-tws.json"),
+            r#"{"channels":{"AA":11},"firmware":{"AA":"2.60.1"}}"#,
+        )
+        .unwrap();
         assert_eq!(Cache::load().firmware.get("AA").map(String::as_str), Some("2.60.1"));
         let mut c = Cache::load();
         c.firmware.insert("AA".into(), "2.61.0".into());
