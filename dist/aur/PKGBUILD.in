@@ -10,6 +10,7 @@ license=('MIT')
 depends=('dbus' 'bluez' 'libxkbcommon-x11' 'libxcb' 'vulkan-icd-loader' 'gcc-libs' 'glibc')
 provides=('vivo-tws')
 conflicts=('vivo-tws')
+options=('!strip' '!debug')  # prebuilt, already stripped
 install=vivo-tws.install
 source_x86_64=("$url/releases/download/v$pkgver/vivo-tws-$pkgver-x86_64-linux.tar.gz")
 source_aarch64=("$url/releases/download/v$pkgver/vivo-tws-$pkgver-aarch64-linux.tar.gz")

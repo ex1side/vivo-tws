@@ -23,7 +23,7 @@ Grab the latest [release](https://github.com/ex1side/vivo-tws/releases) (x86_64 
 |--------|---------|
 | Debian, Ubuntu, Mint, Pop!_OS | `sudo apt install ./vivo-tws_<version>-1_amd64.deb` |
 | Fedora, openSUSE | `sudo dnf install ./vivo-tws-<version>-1.x86_64.rpm` |
-| Arch, Manjaro, CachyOS | download the release's `PKGBUILD` and `vivo-tws.install`, then `makepkg -si` |
+| Arch, Manjaro, CachyOS | `sudo pacman -U ./vivo-tws-bin-<version>-1-x86_64.pkg.tar.zst` (or build the release's `PKGBUILD` with `makepkg -si`) |
 | anything else | extract `vivo-tws-<version>-<arch>-linux.tar.gz` and run `./install.sh` |
 
 Then start the service for your user (packages don't do this for you; `install.sh` does):
@@ -54,7 +54,7 @@ systemctl --user enable --now vivo-tws
 
 Bump `version` in `Cargo.toml`, commit, then tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
 The release workflow builds both architectures on Ubuntu 22.04 (glibc 2.35, so the binaries run on
-older distros too), and publishes the tarballs, `.deb`, `.rpm`, `PKGBUILD` and `SHA256SUMS`.
+older distros too), and publishes the tarballs, `.deb`, `.rpm`, pacman `.pkg.tar.zst`, `PKGBUILD` and `SHA256SUMS`.
 
 ### GNOME
 
