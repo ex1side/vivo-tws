@@ -223,6 +223,13 @@ never opens RFCOMM itself.
 - On GNOME without a tray extension the launcher entry is the way in; no
   in-app nagging about extensions beyond a README note.
 - Installation: `cargo install` + `dist/` files and a README; AUR package later.
+- The service starts the window by running `vivo-tws-gui` from its own
+  executable's directory first, then `$PATH`. On Wayland "come forward" is
+  best effort (compositors may only flash the window).
+- Several vivo earbuds paired: use the one that is connected; if more than one
+  is, the first; `mac` in the config overrides.
+- Tray is on by default; the Noctalia plugin README tells its users to set
+  `tray = false` if they don't want both.
 
 ## Left to the builder
 
