@@ -17,6 +17,7 @@ install: build
 	sed 's|%h/.local/bin|$(BINDIR)|' dist/vivo-tws.service > $(UNITDIR)/vivo-tws.service
 	install -Dm644 dist/vivo-tws-gui.desktop $(APPDIR)/vivo-tws-gui.desktop
 	install -Dm644 dist/vivo-tws.svg $(ICONDIR)/vivo-tws.svg
+	-systemctl --user daemon-reload
 	@echo
 	@echo "Installed. Start the service with:"
 	@echo "  systemctl --user daemon-reload && systemctl --user enable --now vivo-tws"

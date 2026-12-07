@@ -8,6 +8,7 @@ use tokio::sync::{mpsc, watch};
 use vivo_proto::{anc_level_name, transparency_name, Mode, Setting, Slot, State};
 
 use crate::config::Config;
+use crate::server::Windows;
 use crate::icons;
 use crate::session::SessionHandle;
 
@@ -167,7 +168,7 @@ pub async fn run_tray(
     mut state: watch::Receiver<State>,
     handle_slot: watch::Receiver<Option<SessionHandle>>,
     cfg: watch::Receiver<Config>,
-    open_window: mpsc::Sender<()>,
+    windows: Windows,
     quit: mpsc::Sender<()>,
 ) {
     let (tray, mut actions) = VivoTray::new(state.borrow_and_update().clone());
@@ -187,7 +188,7 @@ pub async fn run_tray(
             }
             Some(action) = actions.recv() => {
                 let setting = match action {
-                    TrayAction::OpenWindow => { let _ = open_window.try_send(()); continue; }
+                    TrayAction::OpenWindow => { windows.open(true); continue; }
                     TrayAction::Quit => { let _ = quit.try_send(()); continue; }
                     TrayAction::Toggle => None,
                     TrayAction::SetMode(m) => Some(Setting::Mode(m)),

@@ -125,7 +125,7 @@ pub fn human_status(s: &State) -> String {
 
 async fn watch() -> Result<(), Failure> {
     let (mut lines, mut wr) = connect().await?;
-    send_line(&mut wr, &Request::Subscribe).await?;
+    send_line(&mut wr, &Request::Subscribe { role: None }).await?;
     let mut out = std::io::stdout().lock();
     while let Some(resp) = read_response(&mut lines).await? {
         if let Some(state) = resp.state {
@@ -157,7 +157,7 @@ pub async fn run(cmd: Cmd) -> ExitCode {
             request(&Request::Toggle { modes }).await.map(|s| Some(human_status(&s)))
         }
         Cmd::Set { key, value } => request(&set(&key, &value)).await.map(|s| Some(human_status(&s))),
-        Cmd::Open => request(&Request::OpenWindow).await.map(|_| None),
+        Cmd::Open => request(&Request::OpenWindow { launch: None }).await.map(|_| None),
     };
     match result {
         Ok(text) => {

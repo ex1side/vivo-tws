@@ -2,12 +2,14 @@
 
 use std::io;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::unix::OwnedWriteHalf;
 use tokio::net::{UnixListener, UnixStream};
-use tokio::sync::{mpsc, watch};
-use vivo_ipc::{parse_line, send_line, Request, Response};
+use tokio::sync::{broadcast, mpsc, watch};
+use vivo_ipc::{parse_line, send_line, Event, Request, Response, ROLE_GUI};
 use vivo_proto::{parse_mode, parse_setting, Mode, State};
 
 use crate::config::Config;
@@ -29,12 +31,54 @@ pub fn bind(path: &Path) -> io::Result<UnixListener> {
     UnixListener::bind(path)
 }
 
+/// Settings-window bookkeeping shared by the socket server and the tray:
+/// raise a running window, or ask for a new one to be launched.
+#[derive(Clone)]
+pub struct Windows {
+    guis: Arc<AtomicUsize>,
+    raise: broadcast::Sender<()>,
+    launch: mpsc::Sender<()>,
+}
+
+impl Windows {
+    /// `launch` receives one `()` per window that should be started.
+    pub fn new(launch: mpsc::Sender<()>) -> Windows {
+        Windows { guis: Arc::new(AtomicUsize::new(0)), raise: broadcast::channel(4).0, launch }
+    }
+
+    /// Raise the open window (returns true), else request a launch when `launch` is set.
+    pub fn open(&self, launch: bool) -> bool {
+        if self.guis.load(Ordering::SeqCst) > 0 {
+            let _ = self.raise.send(());
+            return true;
+        }
+        if launch {
+            let _ = self.launch.try_send(());
+        }
+        false
+    }
+
+    fn register(&self) -> GuiGuard {
+        self.guis.fetch_add(1, Ordering::SeqCst);
+        GuiGuard(self.guis.clone())
+    }
+}
+
+/// Counts a connected settings window for as long as it lives.
+struct GuiGuard(Arc<AtomicUsize>);
+
+impl Drop for GuiGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 #[derive(Clone)]
 struct Ctx {
     state: watch::Receiver<State>,
     handle: watch::Receiver<Option<SessionHandle>>,
     cfg: watch::Receiver<Config>,
-    open_window: mpsc::Sender<()>,
+    windows: Windows,
 }
 
 pub async fn serve(
@@ -42,9 +86,9 @@ pub async fn serve(
     state: watch::Receiver<State>,
     handle: watch::Receiver<Option<SessionHandle>>,
     cfg: watch::Receiver<Config>,
-    open_window: mpsc::Sender<()>,
+    windows: Windows,
 ) {
-    let ctx = Ctx { state, handle, cfg, open_window };
+    let ctx = Ctx { state, handle, cfg, windows };
     loop {
         match listener.accept().await {
             Ok((stream, _)) => {
@@ -74,8 +118,11 @@ async fn client(stream: UnixStream, mut ctx: Ctx) {
                 continue;
             }
         };
-        if request == Request::Subscribe {
-            subscribe(&mut wr, &mut lines, &mut ctx.state).await;
+        if let Request::Subscribe { role } = &request {
+            let gui = role.as_deref() == Some(ROLE_GUI);
+            let raise = gui.then(|| ctx.windows.raise.subscribe());
+            let _guard = gui.then(|| ctx.windows.register());
+            subscribe(&mut wr, &mut lines, &mut ctx.state, raise).await;
             return;
         }
         let response = handle_request(request, &ctx).await;
@@ -87,6 +134,10 @@ async fn client(stream: UnixStream, mut ctx: Ctx) {
 
 async fn handle_request(request: Request, ctx: &Ctx) -> Response {
     let result = match request {
+        Request::OpenWindow { launch } => {
+            let raised = ctx.windows.open(launch.unwrap_or(true));
+            return Response { raised: Some(raised), ..Response::state(ctx.state.borrow().clone()) };
+        }
         Request::Status => Ok(()),
         Request::Set { key, value } => match parse_setting(&key, &value) {
             Ok(setting) => with_handle(ctx, |h| async move { h.set(setting).await }).await,
@@ -99,11 +150,7 @@ async fn handle_request(request: Request, ctx: &Ctx) -> Response {
                 Err(e) => Err(e),
             }
         }
-        Request::OpenWindow => {
-            let _ = ctx.open_window.try_send(());
-            Ok(())
-        }
-        Request::Subscribe => unreachable!("handled by the caller"),
+        Request::Subscribe { .. } => unreachable!("handled by the caller"),
     };
     match result {
         Ok(()) => Response::state(ctx.state.borrow().clone()),
@@ -136,14 +183,35 @@ async fn subscribe(
     wr: &mut OwnedWriteHalf,
     lines: &mut tokio::io::Lines<BufReader<tokio::net::unix::OwnedReadHalf>>,
     state: &mut watch::Receiver<State>,
+    mut raise: Option<broadcast::Receiver<()>>,
 ) {
+    let mut snapshot_due = true;
     loop {
-        let snapshot = state.borrow_and_update().clone();
-        if send_line(wr, &Response::state(snapshot)).await.is_err() {
-            return;
+        if snapshot_due {
+            let snapshot = state.borrow_and_update().clone();
+            if send_line(wr, &Response::state(snapshot)).await.is_err() {
+                return;
+            }
         }
+        snapshot_due = true;
+        let raised = async {
+            match raise.as_mut() {
+                // Ok or Lagged: a raise was requested. Closed: never fires again.
+                Some(rx) => match rx.recv().await {
+                    Err(broadcast::error::RecvError::Closed) => std::future::pending().await,
+                    _ => (),
+                },
+                None => std::future::pending().await,
+            }
+        };
         tokio::select! {
             changed = state.changed() => if changed.is_err() { return },
+            _ = raised => {
+                snapshot_due = false;
+                if send_line(wr, &Event { event: "raise".into() }).await.is_err() {
+                    return;
+                }
+            }
             line = lines.next_line() => match line {
                 Ok(Some(_)) => continue, // further requests on a subscription are ignored
                 _ => return,

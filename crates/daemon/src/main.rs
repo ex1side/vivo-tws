@@ -33,14 +33,15 @@ async fn daemon(no_tray: bool) -> ExitCode {
     let (state_tx, state_rx) = watch::channel(State::default());
     let (slot_tx, slot_rx) = watch::channel(None);
     let (open_tx, mut open_rx) = mpsc::channel(4);
+    let windows = server::Windows::new(open_tx);
 
     tokio::spawn(notify::run_notifier(state_rx.clone(), cfg_rx.clone()));
     let (quit_tx, mut quit_rx) = mpsc::channel(1);
     if tray_enabled {
-        tokio::spawn(tray::run_tray(state_rx.clone(), slot_rx.clone(), cfg_rx.clone(), open_tx.clone(), quit_tx));
+        tokio::spawn(tray::run_tray(state_rx.clone(), slot_rx.clone(), cfg_rx.clone(), windows.clone(), quit_tx));
     }
     tokio::spawn(link::run_link(cfg_rx.clone(), state_tx, slot_tx));
-    tokio::spawn(server::serve(listener, state_rx, slot_rx, cfg_rx, open_tx));
+    tokio::spawn(server::serve(listener, state_rx, slot_rx, cfg_rx, windows));
     tokio::spawn(async move {
         while open_rx.recv().await.is_some() {
             tray::launch_gui();

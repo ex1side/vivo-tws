@@ -28,6 +28,9 @@ impl AssetSource for AppAssets {
 }
 
 fn main() {
+    if client::window_already_open(&vivo_ipc::socket_path()) {
+        return; // the open window was raised instead
+    }
     let (events, cmd) = client::spawn_client();
     gpui_kit::application().with_assets(AppAssets).run(move |cx| {
         gpui_kit::init(cx);

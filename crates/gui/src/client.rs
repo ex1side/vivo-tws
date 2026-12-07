@@ -1,12 +1,14 @@
 //! Connection to the vivo-tws service: live state subscription plus one-shot commands.
 
+use std::io::{BufRead, BufReader as StdBufReader, Write};
+use std::path::Path;
 use std::sync::mpsc as std_mpsc;
 use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::sync::mpsc;
-use vivo_ipc::{parse_line, send_line, socket_path, Request, Response};
+use vivo_ipc::{parse_line, send_line, socket_path, Request, Response, ROLE_GUI};
 use vivo_proto::State;
 
 const RETRY: Duration = Duration::from_secs(2);
@@ -114,17 +116,43 @@ async fn run(events: std_mpsc::Sender<ClientEvent>, mut commands: mpsc::Unbounde
 async fn subscribe(events: &std_mpsc::Sender<ClientEvent>) {
     let Ok(stream) = UnixStream::connect(socket_path()).await else { return };
     let (rd, mut wr) = stream.into_split();
-    if send_line(&mut wr, &Request::Subscribe).await.is_err() {
+    if send_line(&mut wr, &Request::Subscribe { role: Some(ROLE_GUI.into()) }).await.is_err() {
         return;
     }
     let mut lines = BufReader::new(rd).lines();
     while let Ok(Some(line)) = lines.next_line().await {
-        if let Ok(Response { state: Some(state), .. }) = parse_line::<Response>(&line) {
-            if events.send(ClientEvent::State(state)).is_err() {
+        if let Some(event) = event_from_line(&line) {
+            if events.send(event).is_err() {
                 return;
             }
         }
     }
+}
+
+/// A subscription line: a state update or a `raise` event.
+pub fn event_from_line(line: &str) -> Option<ClientEvent> {
+    match parse_line::<Response>(line).ok()? {
+        Response { event: Some(e), .. } if e == "raise" => Some(ClientEvent::Raise),
+        Response { state: Some(state), .. } => Some(ClientEvent::State(state)),
+        _ => None,
+    }
+}
+
+/// Ask the service to raise an already open window (never to launch one).
+/// True means another window took over and this process should exit.
+pub fn window_already_open(socket: &Path) -> bool {
+    let probe = || -> std::io::Result<bool> {
+        let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
+        stream.set_read_timeout(Some(Duration::from_secs(1)))?;
+        stream.set_write_timeout(Some(Duration::from_secs(1)))?;
+        let mut line = serde_json::to_vec(&Request::OpenWindow { launch: Some(false) })?;
+        line.push(b'\n');
+        stream.write_all(&line)?;
+        let mut reply = String::new();
+        StdBufReader::new(&stream).read_line(&mut reply)?;
+        Ok(parse_line::<Response>(&reply).ok().and_then(|r| r.raised).unwrap_or(false))
+    };
+    probe().unwrap_or(false)
 }
 
 async fn command(req: &Request) -> Result<State, String> {
@@ -156,6 +184,38 @@ mod tests {
         assert_eq!(label_for("tap", 3), "Next");
         assert_eq!(label_for("transparency", 2), "Voice focus");
         assert_eq!(label_for("eq", 9), "Unknown");
+    }
+
+    #[test]
+    fn probe_without_service_opens_a_window() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!window_already_open(&dir.path().join("none.sock")));
+    }
+
+    #[test]
+    fn probe_sees_raised_window_and_never_asks_for_launch() {
+        use std::io::{BufRead, Write};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            std::io::BufReader::new(&stream).read_line(&mut line).unwrap();
+            (&stream).write_all(b"{\"ok\":true,\"raised\":true}\n").unwrap();
+            line
+        });
+        assert!(window_already_open(&path));
+        let sent: serde_json::Value = serde_json::from_str(&server.join().unwrap()).unwrap();
+        assert_eq!(sent["cmd"], "open-window");
+        assert_eq!(sent["launch"], false);
+    }
+
+    #[test]
+    fn raise_event_line_maps_to_raise() {
+        assert!(matches!(event_from_line(r#"{"event":"raise"}"#), Some(ClientEvent::Raise)));
+        assert!(matches!(event_from_line(r#"{"ok":true,"state":{"connected":true}}"#), Some(ClientEvent::State(_))));
+        assert!(event_from_line("garbage").is_none());
     }
 
     #[test]

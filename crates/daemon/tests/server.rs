@@ -9,7 +9,7 @@ use tokio::net::UnixStream;
 use tokio::sync::{mpsc, watch};
 use vivo_proto::{Mode, State};
 use vivo_tws::config::Config;
-use vivo_tws::server::{bind, serve};
+use vivo_tws::server::{bind, serve, Windows};
 use vivo_tws::session::{Session, SessionHandle};
 
 struct Rig {
@@ -32,7 +32,7 @@ async fn rig(with_buds: bool) -> Rig {
     let listener = bind(&path).unwrap();
     tokio::spawn(async move {
         let _keep = (_slot_tx, _cfg_tx, state_tx);
-        serve(listener, state_rx, slot_rx, cfg_rx, open_tx).await
+        serve(listener, state_rx, slot_rx, cfg_rx, Windows::new(open_tx)).await
     });
     Rig { buds, path, open_rx, _dir: dir }
 }
@@ -203,4 +203,46 @@ fn config_defaults_and_partial_file() {
     assert_eq!(c.toggle_modes, vec![Mode::Anc, Mode::Off]);
     std::fs::write(&p, "this is = = not toml").unwrap();
     assert_eq!(Config::load(&p), Config::default());
+}
+
+#[tokio::test]
+async fn open_window_raises_existing_gui() {
+    let mut r = rig(true).await;
+    let mut gui = Client::connect(&r.path).await;
+    let first = gui.request(r#"{"cmd":"subscribe","role":"gui"}"#).await;
+    assert_eq!(first["ok"], true);
+    let mut b = Client::connect(&r.path).await;
+    let v = b.request(r#"{"cmd":"open-window"}"#).await;
+    assert_eq!(v["ok"], true);
+    assert_eq!(v["raised"], true);
+    recv_until(&mut gui, |v| v["event"] == "raise").await;
+    assert!(r.open_rx.try_recv().is_err(), "no second window launched");
+}
+
+#[tokio::test]
+async fn open_window_without_gui_requests_launch() {
+    let mut r = rig(true).await;
+    let mut plain = Client::connect(&r.path).await;
+    plain.request(r#"{"cmd":"subscribe"}"#).await; // CLI/Noctalia subscribers are not windows
+    let mut c = Client::connect(&r.path).await;
+    let v = c.request(r#"{"cmd":"open-window"}"#).await;
+    assert_eq!(v["raised"], false);
+    assert!(r.open_rx.try_recv().is_ok());
+}
+
+#[tokio::test]
+async fn probe_never_launches_and_gui_leaving_is_noticed() {
+    let mut r = rig(true).await;
+    let mut c = Client::connect(&r.path).await;
+    let v = c.request(r#"{"cmd":"open-window","launch":false}"#).await;
+    assert_eq!(v["raised"], false);
+    assert!(r.open_rx.try_recv().is_err());
+    {
+        let mut gui = Client::connect(&r.path).await;
+        gui.request(r#"{"cmd":"subscribe","role":"gui"}"#).await;
+        assert_eq!(c.request(r#"{"cmd":"open-window","launch":false}"#).await["raised"], true);
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(c.request(r#"{"cmd":"open-window"}"#).await["raised"], false);
+    assert!(r.open_rx.try_recv().is_ok());
 }
