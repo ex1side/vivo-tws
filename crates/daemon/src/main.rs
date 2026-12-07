@@ -1,25 +1,27 @@
 use std::process::ExitCode;
 
+use clap::Parser;
+
 use tokio::signal::unix::{signal, SignalKind};
 use tokio::sync::{mpsc, watch};
 use vivo_proto::State;
 use vivo_tws::config::{self, Config};
+use vivo_tws::cli::{self, Cli, Cmd};
 use vivo_tws::{link, server};
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    match std::env::args().nth(1).as_deref() {
-        Some("daemon") => daemon().await,
-        _ => {
-            eprintln!("usage: vivo-tws daemon");
-            ExitCode::from(2)
-        }
+    let cli = Cli::parse();
+    match cli.cmd.unwrap_or(Cmd::Status { json: false }) {
+        Cmd::Daemon { no_tray } => daemon(no_tray).await,
+        cmd => cli::run(cmd).await,
     }
 }
 
-async fn daemon() -> ExitCode {
+async fn daemon(no_tray: bool) -> ExitCode {
     let cfg_path = config::path();
     let (cfg_tx, cfg_rx) = watch::channel(Config::load(&cfg_path));
+    let _tray_enabled = cfg_rx.borrow().tray && !no_tray; // used by the tray (Task 10)
     let sock = vivo_ipc::socket_path();
     let listener = match server::bind(&sock) {
         Ok(l) => l,

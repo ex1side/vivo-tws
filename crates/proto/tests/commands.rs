@@ -74,3 +74,13 @@ fn session_frames() {
     assert!(q.iter().any(|f| f.cmd == 0x0231 && f.payload == vec![5]));
     assert!(q.iter().any(|f| f.cmd == 0x0207 && f.version == 4));
 }
+
+#[test]
+fn names() {
+    assert_eq!(anc_level_name(1), Some("mild"));
+    assert_eq!(anc_level_name(4), None);
+    assert_eq!(transparency_name(2), Some("voice"));
+    assert_eq!(eq_name(5), Some("audiobook"));
+    assert_eq!(cycle_name(11), Some("all"));
+    assert_eq!(eq_presets().len(), 5);
+}

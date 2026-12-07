@@ -163,3 +163,37 @@ pub fn initial_queries() -> Vec<Frame> {
 pub fn time_reply(year: u16, month: u8, day: u8, hour: u8, minute: u8, second: u8) -> Frame {
     v3(0x0509, [(year / 100) as u8, (year % 100) as u8, month, day, hour, minute, second])
 }
+
+fn name_of(table: &[(u8, &'static str)], code: u8) -> Option<&'static str> {
+    table.iter().find(|&&(c, _)| c == code).map(|&(_, n)| n)
+}
+
+pub fn anc_level_name(code: u8) -> Option<&'static str> {
+    name_of(&ANC_LEVELS, code)
+}
+
+pub fn transparency_name(code: u8) -> Option<&'static str> {
+    name_of(&TRANSPARENCY, code)
+}
+
+pub fn eq_name(code: u8) -> Option<&'static str> {
+    name_of(&EQ, code)
+}
+
+pub fn cycle_name(code: u8) -> Option<&'static str> {
+    name_of(&CYCLE, code)
+}
+
+/// All `(code, name)` pairs per setting, in UI order.
+pub fn anc_levels() -> &'static [(u8, &'static str)] {
+    &ANC_LEVELS
+}
+pub fn transparency_types() -> &'static [(u8, &'static str)] {
+    &TRANSPARENCY
+}
+pub fn eq_presets() -> &'static [(u8, &'static str)] {
+    &EQ
+}
+pub fn cycle_options() -> &'static [(u8, &'static str)] {
+    &CYCLE
+}
