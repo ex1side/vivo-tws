@@ -1,25 +1,44 @@
-use gpui_kit::component::button::*;
-use gpui_kit::component::label::Label;
-use gpui_kit::component::*;
+mod client;
+mod sections;
+mod view;
+
+use std::borrow::Cow;
+
+use gpui_kit::assets::icon_assets;
 use gpui_kit::*;
 
-pub struct HelloWorld;
-impl Render for HelloWorld {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .v_flex()
-            .gap_2()
-            .size_full()
-            .items_center()
-            .justify_center()
-            .child(Label::new("Hello, World!"))
-            .child(Button::new("ok").primary().label("Let's Go!").on_click(|_, _, _| println!("Clicked!")))
+icon_assets!(ExtraIcons, [Headphones, BellRing, BellOff, RefreshCw, Zap, CircleAlert]);
+
+/// The component library's default icons plus the few extra ones this window uses.
+struct AppAssets;
+
+impl AssetSource for AppAssets {
+    fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        match ExtraIcons.load(path)? {
+            Some(bytes) => Ok(Some(bytes)),
+            None => gpui_kit::assets::Assets.load(path),
+        }
+    }
+
+    fn list(&self, path: &str) -> Result<Vec<SharedString>> {
+        let mut all = ExtraIcons.list(path)?;
+        all.extend(gpui_kit::assets::Assets.list(path)?);
+        Ok(all)
     }
 }
 
 fn main() {
-    gpui_kit::application().run(move |cx| {
+    let (events, cmd) = client::spawn_client();
+    gpui_kit::application().with_assets(AppAssets).run(move |cx| {
         gpui_kit::init(cx);
-        gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| HelloWorld)).detach_and_log_err(cx);
+        cx.on_window_closed(|cx, _| cx.quit()).detach();
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(430.), px(720.)), cx))),
+            titlebar: Some(TitlebarOptions { title: Some("vivo TWS".into()), ..Default::default() }),
+            app_id: Some("vivo-tws-gui".into()),
+            ..Default::default()
+        };
+        gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| view::VivoView::new(window, cx, events, cmd)))
+            .detach_and_log_err(cx);
     });
 }

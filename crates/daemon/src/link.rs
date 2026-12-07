@@ -124,13 +124,38 @@ async fn link_once(
     let (stream, _profile) = open_rfcomm(&session, &device).await?;
     let handle = Session::start(stream, state.clone()).await.map_err(|e| e.to_string())?;
     handle_slot.send_replace(Some(handle.clone()));
-    handle.closed().await;
+    tokio::select! {
+        _ = handle.closed() => {}
+        _ = remember_firmware(state, &mac) => {}
+    }
     handle_slot.send_replace(None);
     // Earbuds still connected but the control channel dropped: retry with backoff.
     if device.is_connected().await.unwrap_or(false) {
         return Err("control channel closed".into());
     }
     Ok(())
+}
+
+/// The earbuds report their firmware only in occasional telemetry: show the cached
+/// version until then and cache every new one. Never returns.
+async fn remember_firmware(state: &watch::Sender<State>, mac: &str) {
+    let mut cache = Cache::load();
+    if let Some(fw) = cache.firmware.get(mac).cloned() {
+        state.send_if_modified(|s| s.firmware.is_none() && { s.firmware = Some(fw); true });
+    }
+    let mut rx = state.subscribe();
+    loop {
+        let fw = rx.borrow_and_update().firmware.clone();
+        if let Some(fw) = fw {
+            if cache.firmware.get(mac) != Some(&fw) {
+                cache.firmware.insert(mac.to_string(), fw);
+                cache.save();
+            }
+        }
+        if rx.changed().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    }
 }
 
 async fn find_device(adapter: &Adapter, configured: Option<&str>) -> Option<Device> {

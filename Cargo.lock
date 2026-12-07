@@ -7587,6 +7587,11 @@ name = "vivo-tws-gui"
 version = "0.1.0"
 dependencies = [
  "gpui-kit",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "vivo-ipc",
+ "vivo-proto",
 ]
 
 [[package]]

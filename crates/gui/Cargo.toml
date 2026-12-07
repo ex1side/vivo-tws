@@ -7,6 +7,13 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+serde_json.workspace = true
+tokio.workspace = true
+vivo-ipc.workspace = true
+vivo-proto.workspace = true
 # GPUI Kit 0.13.0 = gpui-component 0.13 on the pinned upstream GPUI snapshot gpui-pre 0.3.16
 # (zed@344bcda); Wayland always on, X11 via default features.
 gpui-kit = "=0.13.0"
+
+[dev-dependencies]
+tempfile = "3"
