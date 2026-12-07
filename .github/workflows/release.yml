@@ -3,12 +3,20 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # Manual (re)run for an existing tag: Actions → Release → Run workflow, or
+  # `gh workflow run release.yml -f tag=v0.1.1`.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to release, e.g. v0.1.1"
+        required: true
 
 permissions:
   contents: write
 
 env:
   CARGO_TERM_COLOR: always
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   build:
@@ -24,11 +32,13 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
       - name: Tag must match the Cargo.toml version
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match Cargo.toml version $version"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::tag $TAG does not match Cargo.toml version $version"
             exit 1
           fi
       - name: Install build dependencies
@@ -55,6 +65,8 @@ jobs:
     container: archlinux:base-devel
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
       - uses: actions/download-artifact@v4
         with:
           pattern: packages-*
@@ -64,7 +76,7 @@ jobs:
         run: |
           useradd -m builder
           chown -R builder out
-          su builder -c "sh dist/arch-package.sh out ${GITHUB_REF_NAME#v}"
+          su builder -c "sh dist/arch-package.sh out ${TAG#v}"
           mkdir arch && mv out/*.pkg.tar.zst arch/
       - uses: actions/upload-artifact@v4
         with:
@@ -77,6 +89,8 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
       - uses: actions/download-artifact@v4
         with:
           pattern: packages-*
@@ -84,7 +98,7 @@ jobs:
           merge-multiple: true
       - name: Checksums and AUR PKGBUILD
         run: |
-          version=${GITHUB_REF_NAME#v}
+          version=${TAG#v}
           cd out
           sha256sum -- * > SHA256SUMS
           x86=$(sha256sum "vivo-tws-$version-x86_64-linux.tar.gz" | cut -d' ' -f1)
@@ -97,7 +111,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=${GITHUB_REF_NAME#v}
+          version=${TAG#v}
           cat > notes.md <<NOTES
           ## Install
 
@@ -111,5 +125,5 @@ jobs:
 
           Needs BlueZ and a Vulkan driver (for the settings window).
           NOTES
-          gh release create "$GITHUB_REF_NAME" out/* \
+          gh release create "$TAG" out/* \
             --title "vivo-tws $version" --notes-file notes.md --generate-notes --verify-tag
