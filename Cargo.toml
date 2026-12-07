@@ -14,3 +14,7 @@ serde_json = "1"
 tokio = { version = "1", features = ["full"] }
 vivo-proto = { path = "crates/proto" }
 vivo-ipc = { path = "crates/ipc" }
+
+[profile.release]
+lto = "thin"
+strip = true

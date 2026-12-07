@@ -1,0 +1,10 @@
+[Desktop Entry]
+# Only for desktops without a systemd user session; with systemd use
+# `systemctl --user enable --now vivo-tws` instead (never both).
+Type=Application
+Name=vivo TWS service
+Comment=Background service for vivo TWS earbuds
+Exec=vivo-tws daemon
+Icon=vivo-tws
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

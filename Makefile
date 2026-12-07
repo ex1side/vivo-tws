@@ -14,7 +14,7 @@ install: build
 	@if [ -f target/release/vivo-tws-gui ]; then install -Dm755 target/release/vivo-tws-gui $(BINDIR)/vivo-tws-gui; fi
 	ln -sf vivo-tws $(BINDIR)/vivo-anc
 	install -d $(UNITDIR)
-	sed 's|%h/.local/bin|$(BINDIR)|' dist/vivo-tws.service > $(UNITDIR)/vivo-tws.service
+	sed 's|/usr/bin/vivo-tws|$(BINDIR)/vivo-tws|' dist/vivo-tws.service > $(UNITDIR)/vivo-tws.service
 	install -Dm644 dist/vivo-tws-gui.desktop $(APPDIR)/vivo-tws-gui.desktop
 	install -Dm644 dist/vivo-tws.svg $(ICONDIR)/vivo-tws.svg
 	-systemctl --user daemon-reload

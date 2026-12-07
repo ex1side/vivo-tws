@@ -17,17 +17,44 @@ iQOO earbuds that use the same control protocol will probably work. Reports are 
 
 ## Install
 
-Needs Rust (stable), BlueZ, and the D-Bus development headers on some distros.
+Grab the latest [release](https://github.com/ex1side/vivo-tws/releases) (x86_64 and aarch64):
+
+| Distro | Install |
+|--------|---------|
+| Debian, Ubuntu, Mint, Pop!_OS | `sudo apt install ./vivo-tws_<version>-1_amd64.deb` |
+| Fedora, openSUSE | `sudo dnf install ./vivo-tws-<version>-1.x86_64.rpm` |
+| Arch, Manjaro, CachyOS | download the release's `PKGBUILD` and `vivo-tws.install`, then `makepkg -si` |
+| anything else | extract `vivo-tws-<version>-<arch>-linux.tar.gz` and run `./install.sh` |
+
+Then start the service for your user (packages don't do this for you; `install.sh` does):
 
 ```sh
-make install                 # into ~/.local (PREFIX=... to change)
-systemctl --user daemon-reload
 systemctl --user enable --now vivo-tws
 vivo-tws status
 ```
 
-The earbuds must be paired and connected in your normal Bluetooth settings. The service only
-opens the control channel; audio stays with your sound server.
+Runtime needs: BlueZ, D-Bus, and a Vulkan driver for the settings window. The earbuds must be
+paired and connected in your normal Bluetooth settings. The service only opens the control
+channel; audio stays with your sound server.
+
+**Without systemd** (Void, Alpine, Artix…): `install.sh` sets up an autostart entry instead.
+Package users can copy `/usr/share/vivo-tws/vivo-tws-autostart.desktop` to `~/.config/autostart/`.
+Use one or the other, never both.
+
+### From source
+
+Needs Rust (stable) and the development headers listed in `dist/ubuntu-deps.sh`.
+
+```sh
+make install                 # into ~/.local (PREFIX=... to change)
+systemctl --user enable --now vivo-tws
+```
+
+### Releasing
+
+Bump `version` in `Cargo.toml`, commit, then tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+The release workflow builds both architectures on Ubuntu 22.04 (glibc 2.35, so the binaries run on
+older distros too), and publishes the tarballs, `.deb`, `.rpm`, `PKGBUILD` and `SHA256SUMS`.
 
 ### GNOME
 
@@ -99,9 +126,9 @@ Replies: `{"ok":true,"state":{...}}` or `{"ok":false,"error":"..."}`.
 
 ## Uninstall
 
-```sh
-make uninstall
-```
+- Packages: `systemctl --user disable --now vivo-tws`, then remove the `vivo-tws` package.
+- Tarball: `./install.sh --uninstall`.
+- From source: `make uninstall`.
 
 ## License
 

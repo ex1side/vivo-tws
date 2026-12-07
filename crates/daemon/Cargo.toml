@@ -28,3 +28,47 @@ vivo-proto.workspace = true
 [dev-dependencies]
 tempfile = "3.27.0"
 tokio = { workspace = true, features = ["test-util"] }
+
+# Release packages contain both binaries (the GUI is built from crates/gui).
+# Build them with `cargo build --release --workspace` first, then
+# `cargo deb -p vivo-tws --no-build` / `cargo generate-rpm -p crates/daemon`.
+[package.metadata.deb]
+maintainer = "ex1side"
+copyright = "2026, ex1side"
+license-file = ["../../LICENSE", "0"]
+section = "sound"
+priority = "optional"
+depends = "$auto, bluez, libvulkan1"
+extended-description = """\
+A background service that holds the control connection to vivo TWS earbuds \
+(noise cancellation, transparency, battery, EQ, game mode), with a tray icon, \
+a settings window (vivo-tws-gui) and a CLI (vivo-tws, vivo-anc). \
+Start it per user with: systemctl --user enable --now vivo-tws"""
+assets = [
+    ["target/release/vivo-tws", "usr/bin/", "755"],
+    ["target/release/vivo-tws-gui", "usr/bin/", "755"],
+    ["../../dist/vivo-anc", "usr/bin/vivo-anc", "777"],
+    ["../../dist/vivo-tws.service", "usr/lib/systemd/user/", "644"],
+    ["../../dist/vivo-tws-gui.desktop", "usr/share/applications/", "644"],
+    ["../../dist/vivo-tws.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["../../dist/vivo-tws-autostart.desktop", "usr/share/vivo-tws/", "644"],
+    ["../../README.md", "usr/share/doc/vivo-tws/", "644"],
+]
+
+[package.metadata.generate-rpm]
+summary = "Live control of vivo TWS earbuds: service, tray, GUI and CLI"
+post_install_script = "ln -sf vivo-tws /usr/bin/vivo-anc"
+post_uninstall_script = "if [ \"$1\" -eq 0 ]; then rm -f /usr/bin/vivo-anc; fi"
+assets = [
+    { source = "target/release/vivo-tws", dest = "/usr/bin/vivo-tws", mode = "755" },
+    { source = "target/release/vivo-tws-gui", dest = "/usr/bin/vivo-tws-gui", mode = "755" },
+    { source = "dist/vivo-tws.service", dest = "/usr/lib/systemd/user/vivo-tws.service", mode = "644" },
+    { source = "dist/vivo-tws-gui.desktop", dest = "/usr/share/applications/vivo-tws-gui.desktop", mode = "644" },
+    { source = "dist/vivo-tws.svg", dest = "/usr/share/icons/hicolor/scalable/apps/vivo-tws.svg", mode = "644" },
+    { source = "dist/vivo-tws-autostart.desktop", dest = "/usr/share/vivo-tws/vivo-tws-autostart.desktop", mode = "644" },
+    { source = "LICENSE", dest = "/usr/share/licenses/vivo-tws/LICENSE", mode = "644", doc = true },
+]
+
+[package.metadata.generate-rpm.requires]
+bluez = "*"
+vulkan-loader = "*"
