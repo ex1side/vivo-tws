@@ -6,11 +6,10 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::UnixStream;
-use vivo_ipc::{parse_line, send_line, socket_path, Request, Response};
-use vivo_proto::{anc_level_name, transparency_name, Mode, Slot, State};
+use vivo_ipc::{Request, Response, parse_line, send_line, socket_path};
+use vivo_proto::{Mode, Slot, State, anc_level_name, transparency_name};
 
-pub const NO_SERVICE: &str =
-    "vivo-tws service is not running. Start it with: systemctl --user enable --now vivo-tws";
+pub const NO_SERVICE: &str = "vivo-tws service is not running. Start it with: systemctl --user enable --now vivo-tws";
 
 #[derive(Parser, Debug)]
 #[command(version, about = "Control vivo TWS earbuds: noise modes, battery, sound settings")]
@@ -106,7 +105,12 @@ fn slot(s: Slot) -> String {
 
 fn battery_line(s: &State) -> String {
     let b = s.battery.unwrap_or_default();
-    format!("battery: left {}  right {}  case {}", slot(b.left), slot(b.right), slot(b.case))
+    format!(
+        "battery: left {}  right {}  case {}",
+        slot(b.left),
+        slot(b.right),
+        slot(b.case)
+    )
 }
 
 /// Two lines: noise mode (with its level / type) and battery.
@@ -190,7 +194,10 @@ async fn watch(follow: bool) -> Result<(), Failure> {
 
 /// Run a client subcommand (everything except `daemon`).
 pub async fn run(cmd: Cmd) -> ExitCode {
-    let set = |key: &str, value: &str| Request::Set { key: key.into(), value: value.into() };
+    let set = |key: &str, value: &str| Request::Set {
+        key: key.into(),
+        value: value.into(),
+    };
     let result = match cmd {
         Cmd::Daemon { .. } => unreachable!("handled by main"),
         Cmd::Watch { follow } => watch(follow).await.map(|_| None),
@@ -200,11 +207,15 @@ pub async fn run(cmd: Cmd) -> ExitCode {
         Cmd::Status { json: false } => request(&Request::Status).await.map(|s| Some(human_status(&s))),
         Cmd::Battery => request(&Request::Status).await.map(|s| Some(battery_line(&s))),
         Cmd::Anc => request(&set("mode", "anc")).await.map(|s| Some(human_status(&s))),
-        Cmd::Transparency => request(&set("mode", "transparency")).await.map(|s| Some(human_status(&s))),
+        Cmd::Transparency => request(&set("mode", "transparency"))
+            .await
+            .map(|s| Some(human_status(&s))),
         Cmd::Off => request(&set("mode", "off")).await.map(|s| Some(human_status(&s))),
         Cmd::Toggle { modes } => {
             let modes = (!modes.is_empty()).then_some(modes);
-            request(&Request::Toggle { modes }).await.map(|s| Some(human_status(&s)))
+            request(&Request::Toggle { modes })
+                .await
+                .map(|s| Some(human_status(&s)))
         }
         Cmd::Set { key, value } => request(&set(&key, &value)).await.map(|s| Some(human_status(&s))),
         Cmd::Open => request(&Request::OpenWindow { launch: None }).await.map(|_| None),
@@ -239,13 +250,23 @@ mod tests {
         "battery":{"left":{"level":98,"charging":false},"right":{"level":94,"charging":true},"case":{"level":null,"charging":false}}}"#,
         )
         .unwrap();
-        assert_eq!(human_status(&s), "mode: anc (mild)\nbattery: left 98%  right 94%⚡  case ?");
+        assert_eq!(
+            human_status(&s),
+            "mode: anc (mild)\nbattery: left 98%  right 94%⚡  case ?"
+        );
     }
 
     #[test]
     fn human_status_transparency_and_disconnected() {
-        let s: State = serde_json::from_str(r#"{"connected":true,"found":true,"mode":"transparency","transparency":2}"#).unwrap();
-        assert_eq!(human_status(&s), "mode: transparency (voice)\nbattery: left ?  right ?  case ?");
-        assert_eq!(human_status(&State::default()), "mode: ? (earbuds not connected)\nbattery: left ?  right ?  case ?");
+        let s: State =
+            serde_json::from_str(r#"{"connected":true,"found":true,"mode":"transparency","transparency":2}"#).unwrap();
+        assert_eq!(
+            human_status(&s),
+            "mode: transparency (voice)\nbattery: left ?  right ?  case ?"
+        );
+        assert_eq!(
+            human_status(&State::default()),
+            "mode: ? (earbuds not connected)\nbattery: left ?  right ?  case ?"
+        );
     }
 }

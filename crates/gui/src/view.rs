@@ -56,7 +56,14 @@ impl VivoView {
             }
         })
         .detach();
-        VivoView { state: None, service_down: false, error: None, ringing: false, cmd, _appearance: appearance }
+        VivoView {
+            state: None,
+            service_down: false,
+            error: None,
+            ringing: false,
+            cmd,
+            _appearance: appearance,
+        }
     }
 
     fn apply(&mut self, event: ClientEvent, window: &mut Window) {

@@ -4,12 +4,12 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{h_flex, v_flex, ActiveTheme, Disableable, Icon, Sizable};
+use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use vivo_proto::{DeviceState, Mode, Slot, State, WearState};
 
-use crate::client::{label_for, CommandSender};
+use crate::client::{CommandSender, label_for};
 use crate::view::VivoView;
 
 const ANC_LEVELS: [u8; 7] = [3, 1, 0, 2, 5, 6, 7];
@@ -29,7 +29,11 @@ pub fn content(view: &VivoView, cx: &mut Context<VivoView>) -> AnyElement {
         }
         None => col = col.child(notice(cx, "Reading earbuds…", None)),
         Some(s) if !s.found => {
-            col = col.child(notice(cx, "No vivo earbuds paired", Some("Pair your vivo earbuds in Bluetooth settings first.")))
+            col = col.child(notice(
+                cx,
+                "No vivo earbuds paired",
+                Some("Pair your vivo earbuds in Bluetooth settings first."),
+            ))
         }
         Some(s) if !s.connected => {
             col = col.child(notice(
@@ -53,7 +57,10 @@ pub fn content(view: &VivoView, cx: &mut Context<VivoView>) -> AnyElement {
 }
 
 fn muted(cx: &App, text: impl Into<SharedString>) -> Div {
-    div().text_xs().text_color(cx.theme().muted_foreground).child(text.into())
+    div()
+        .text_xs()
+        .text_color(cx.theme().muted_foreground)
+        .child(text.into())
 }
 
 fn section(cx: &App, title: &str) -> Div {
@@ -71,11 +78,22 @@ fn row(cx: &App, label: &str, hint: Option<&str>, control: impl IntoElement) -> 
     if let Some(h) = hint {
         text = text.child(muted(cx, h.to_string()));
     }
-    h_flex().gap_2().items_center().justify_between().child(text).child(control)
+    h_flex()
+        .gap_2()
+        .items_center()
+        .justify_between()
+        .child(text)
+        .child(control)
 }
 
 fn notice(cx: &App, title: &str, hint: Option<&str>) -> Div {
-    let mut s = v_flex().gap_1().p_3().rounded_lg().border_1().border_color(cx.theme().border).child(title.to_string());
+    let mut s = v_flex()
+        .gap_1()
+        .p_3()
+        .rounded_lg()
+        .border_1()
+        .border_color(cx.theme().border)
+        .child(title.to_string());
     if let Some(h) = hint {
         s = s.child(muted(cx, h.to_string()));
     }
@@ -114,9 +132,16 @@ fn header(view: &VivoView, cx: &mut Context<VivoView>) -> Div {
         .gap_2()
         .items_center()
         .child(Icon::new(IconName::Headphones))
-        .child(v_flex().flex_1().child(div().font_weight(FontWeight::SEMIBOLD).child(name)).child(muted(cx, subtitle)));
+        .child(
+            v_flex()
+                .flex_1()
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
+                .child(muted(cx, subtitle)),
+        );
     if connected {
-        let worn = s.and_then(|s| s.wear).is_some_and(|w| w.left == WearState::Worn || w.right == WearState::Worn);
+        let worn = s
+            .and_then(|s| s.wear)
+            .is_some_and(|w| w.left == WearState::Worn || w.right == WearState::Worn);
         let ringing = view.ringing;
         let tip = if ringing {
             "Stop".to_string()
@@ -160,7 +185,10 @@ fn battery_cell(cx: &App, title: &str, slot: Slot, wear: Option<WearState>) -> D
         Some(l) => format!("{l}%"),
         None => "—".into(),
     };
-    let mut head = h_flex().gap_1().items_center().child(div().font_weight(FontWeight::SEMIBOLD).child(text));
+    let mut head = h_flex()
+        .gap_1()
+        .items_center()
+        .child(div().font_weight(FontWeight::SEMIBOLD).child(text));
     if slot.charging {
         head = head.child(Icon::new(IconName::Zap).xsmall().text_color(cx.theme().warning));
     }
@@ -175,12 +203,13 @@ fn battery_cell(cx: &App, title: &str, slot: Slot, wear: Option<WearState>) -> D
         .child(muted(cx, title.to_string()))
         .child(head)
         .child(
-            div()
-                .h(px(4.))
-                .w_full()
-                .rounded_full()
-                .bg(cx.theme().muted)
-                .child(div().h_full().rounded_full().bg(color).w(relative(level.unwrap_or(0) as f32 / 100.))),
+            div().h(px(4.)).w_full().rounded_full().bg(cx.theme().muted).child(
+                div()
+                    .h_full()
+                    .rounded_full()
+                    .bg(color)
+                    .w(relative(level.unwrap_or(0) as f32 / 100.)),
+            ),
         )
         .child(muted(cx, wear_text.unwrap_or(" ").to_string()))
 }
@@ -197,20 +226,41 @@ fn battery(s: &State, cx: &App) -> Div {
 }
 
 /// A button showing the current choice that opens a menu of all choices.
-fn choice(id: &'static str, key: &'static str, group: &'static str, options: &'static [u8], current: Option<u8>, cmd: &CommandSender, busy: bool) -> impl IntoElement {
+fn choice(
+    id: &'static str,
+    key: &'static str,
+    group: &'static str,
+    options: &'static [u8],
+    current: Option<u8>,
+    cmd: &CommandSender,
+    busy: bool,
+) -> impl IntoElement {
     let label = current.map(|c| label_for(group, c)).unwrap_or("—");
     let cmd = cmd.clone();
-    Button::new(id).label(label).small().outline().disabled(busy).dropdown_menu(move |menu, _, _| {
-        options.iter().fold(menu, |m, &code| {
-            let cmd = cmd.clone();
-            m.item(PopupMenuItem::new(label_for(group, code)).checked(current == Some(code)).on_click(move |_, _, _| cmd.set(key, code)))
+    Button::new(id)
+        .label(label)
+        .small()
+        .outline()
+        .disabled(busy)
+        .dropdown_menu(move |menu, _, _| {
+            options.iter().fold(menu, |m, &code| {
+                let cmd = cmd.clone();
+                m.item(
+                    PopupMenuItem::new(label_for(group, code))
+                        .checked(current == Some(code))
+                        .on_click(move |_, _, _| cmd.set(key, code)),
+                )
+            })
         })
-    })
 }
 
 fn noise(s: &State, cmd: &CommandSender, cx: &App) -> Div {
     let busy = s.pending.is_some();
-    let modes = [(Mode::Anc, "anc", "ANC"), (Mode::Transparency, "transparency", "Transparency"), (Mode::Off, "off", "Normal")];
+    let modes = [
+        (Mode::Anc, "anc", "ANC"),
+        (Mode::Transparency, "transparency", "Transparency"),
+        (Mode::Off, "off", "Normal"),
+    ];
     let buttons = modes.iter().fold(h_flex().gap_2(), |row, &(m, value, label)| {
         let cmd = cmd.clone();
         row.child(
@@ -228,13 +278,29 @@ fn noise(s: &State, cmd: &CommandSender, cx: &App) -> Div {
             cx,
             "ANC strength",
             Some("Choosing one switches to ANC"),
-            choice("anc-level", "anc-level", "anc_level", &ANC_LEVELS, s.anc_level, cmd, busy),
+            choice(
+                "anc-level",
+                "anc-level",
+                "anc_level",
+                &ANC_LEVELS,
+                s.anc_level,
+                cmd,
+                busy,
+            ),
         ))
         .child(row(
             cx,
             "Transparency type",
             Some("Choosing one switches to transparency"),
-            choice("transparency", "transparency", "transparency", &TRANSPARENCY, s.transparency, cmd, busy),
+            choice(
+                "transparency",
+                "transparency",
+                "transparency",
+                &TRANSPARENCY,
+                s.transparency,
+                cmd,
+                busy,
+            ),
         ))
 }
 
@@ -253,8 +319,18 @@ fn controls(s: &State, cmd: &CommandSender, cx: &App) -> Div {
         .map(|t| format!("L: {} · R: {}", label_for("tap", t.left), label_for("tap", t.right)))
         .unwrap_or_else(|| "—".into());
     section(cx, "Sound & controls")
-        .child(row(cx, "Equalizer", None, choice("eq", "eq", "eq", &EQ, s.eq, cmd, busy)))
-        .child(row(cx, "Game mode", Some("Lower audio latency"), switch("game", "game", s.game, cmd, busy)))
+        .child(row(
+            cx,
+            "Equalizer",
+            None,
+            choice("eq", "eq", "eq", &EQ, s.eq, cmd, busy),
+        ))
+        .child(row(
+            cx,
+            "Game mode",
+            Some("Lower audio latency"),
+            switch("game", "game", s.game, cmd, busy),
+        ))
         .child(row(
             cx,
             "Wear detection",
@@ -285,12 +361,20 @@ fn devices(s: &State, cx: &App) -> Div {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    let summary = if list.is_empty() { "—".to_string() } else { format!("{active} of {} connected", list.len()) };
+    let summary = if list.is_empty() {
+        "—".to_string()
+    } else {
+        format!("{active} of {} connected", list.len())
+    };
     row(
         cx,
         "Paired devices",
         None,
-        Button::new("devices").label(summary).small().ghost().when(!tip.is_empty(), |b| b.tooltip(tip)),
+        Button::new("devices")
+            .label(summary)
+            .small()
+            .ghost()
+            .when(!tip.is_empty(), |b| b.tooltip(tip)),
     )
     .px_3()
 }

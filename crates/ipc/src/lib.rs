@@ -14,7 +14,10 @@ pub use vivo_proto::State;
 #[serde(tag = "cmd", rename_all = "kebab-case")]
 pub enum Request {
     Status,
-    Set { key: String, value: String },
+    Set {
+        key: String,
+        value: String,
+    },
     Toggle {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         modes: Option<Vec<String>>,
@@ -58,11 +61,23 @@ pub struct Response {
 
 impl Response {
     pub fn state(state: State) -> Self {
-        Self { ok: true, state: Some(state), error: None, raised: None, event: None }
+        Self {
+            ok: true,
+            state: Some(state),
+            error: None,
+            raised: None,
+            event: None,
+        }
     }
 
     pub fn error(message: impl Into<String>) -> Self {
-        Self { ok: false, state: None, error: Some(message.into()), raised: None, event: None }
+        Self {
+            ok: false,
+            state: None,
+            error: Some(message.into()),
+            raised: None,
+            event: None,
+        }
     }
 }
 
@@ -98,18 +113,33 @@ mod tests {
     #[test]
     fn request_wire_format() {
         assert_eq!(
-            serde_json::to_string(&Request::Set { key: "eq".into(), value: "bass".into() }).unwrap(),
+            serde_json::to_string(&Request::Set {
+                key: "eq".into(),
+                value: "bass".into()
+            })
+            .unwrap(),
             r#"{"cmd":"set","key":"eq","value":"bass"}"#
         );
-        assert_eq!(parse_line::<Request>(r#"{"cmd":"open-window"}"#).unwrap(), Request::OpenWindow { launch: None });
-        assert_eq!(parse_line::<Request>(r#"{"cmd":"subscribe"}"#).unwrap(), Request::Subscribe { role: None });
+        assert_eq!(
+            parse_line::<Request>(r#"{"cmd":"open-window"}"#).unwrap(),
+            Request::OpenWindow { launch: None }
+        );
+        assert_eq!(
+            parse_line::<Request>(r#"{"cmd":"subscribe"}"#).unwrap(),
+            Request::Subscribe { role: None }
+        );
         assert_eq!(
             parse_line::<Request>(r#"{"cmd":"subscribe","role":"gui"}"#).unwrap(),
-            Request::Subscribe { role: Some("gui".into()) }
+            Request::Subscribe {
+                role: Some("gui".into())
+            }
         );
         let ev = parse_line::<Response>(r#"{"event":"raise"}"#).unwrap();
         assert_eq!(ev.event.as_deref(), Some("raise"));
-        assert_eq!(parse_line::<Request>(r#"{"cmd":"toggle"}"#).unwrap(), Request::Toggle { modes: None });
+        assert_eq!(
+            parse_line::<Request>(r#"{"cmd":"toggle"}"#).unwrap(),
+            Request::Toggle { modes: None }
+        );
     }
 
     #[test]
@@ -119,6 +149,9 @@ mod tests {
 
     #[test]
     fn error_response_has_no_state() {
-        assert_eq!(serde_json::to_string(&Response::error("x")).unwrap(), r#"{"ok":false,"error":"x"}"#);
+        assert_eq!(
+            serde_json::to_string(&Response::error("x")).unwrap(),
+            r#"{"ok":false,"error":"x"}"#
+        );
     }
 }

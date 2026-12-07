@@ -5,14 +5,18 @@ use std::process::{Command, Stdio};
 use ksni::menu::{CheckmarkItem, RadioGroup, RadioItem, StandardItem};
 use ksni::{MenuItem, ToolTip, Tray, TrayMethods};
 use tokio::sync::{mpsc, watch};
-use vivo_proto::{anc_level_name, transparency_name, Mode, Setting, Slot, State};
+use vivo_proto::{Mode, Setting, Slot, State, anc_level_name, transparency_name};
 
 use crate::config::Config;
-use crate::server::Windows;
 use crate::icons;
+use crate::server::Windows;
 use crate::session::SessionHandle;
 
-const MODES: [(Mode, &str); 3] = [(Mode::Anc, "Noise cancellation"), (Mode::Transparency, "Transparency"), (Mode::Off, "Normal")];
+const MODES: [(Mode, &str); 3] = [
+    (Mode::Anc, "Noise cancellation"),
+    (Mode::Transparency, "Transparency"),
+    (Mode::Off, "Normal"),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayAction {
@@ -46,7 +50,9 @@ impl VivoTray {
 
 fn capitalize(s: &str) -> String {
     let mut c = s.chars();
-    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
 }
 
 fn slot(s: Slot) -> String {
@@ -92,7 +98,11 @@ impl Tray for VivoTray {
     }
 
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-        vec![icons::for_mode(if self.state.connected { self.state.mode.or(Some(Mode::Off)) } else { None })]
+        vec![icons::for_mode(if self.state.connected {
+            self.state.mode.or(Some(Mode::Off))
+        } else {
+            None
+        })]
     }
 
     fn tool_tip(&self) -> ToolTip {
@@ -113,11 +123,19 @@ impl Tray for VivoTray {
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let connected = self.state.connected;
-        let selected = self.state.mode.and_then(|m| MODES.iter().position(|(x, _)| *x == m)).unwrap_or(usize::MAX);
+        let selected = self
+            .state
+            .mode
+            .and_then(|m| MODES.iter().position(|(x, _)| *x == m))
+            .unwrap_or(usize::MAX);
         let game = self.state.game.unwrap_or(false);
         vec![
             StandardItem {
-                label: if connected { battery_text(&self.state) } else { "Not connected".into() },
+                label: if connected {
+                    battery_text(&self.state)
+                } else {
+                    "Not connected".into()
+                },
                 enabled: false,
                 ..Default::default()
             }
@@ -132,7 +150,11 @@ impl Tray for VivoTray {
                 }),
                 options: MODES
                     .iter()
-                    .map(|(_, label)| RadioItem { label: (*label).into(), enabled: connected, ..Default::default() })
+                    .map(|(_, label)| RadioItem {
+                        label: (*label).into(),
+                        enabled: connected,
+                        ..Default::default()
+                    })
                     .collect(),
             }
             .into(),
@@ -217,7 +239,9 @@ pub fn launch_gui() {
         .ok()
         .and_then(|p| p.parent().map(|d| d.join("vivo-tws-gui")))
         .filter(|p| p.is_file());
-    let program = sibling.map(|p| p.into_os_string()).unwrap_or_else(|| "vivo-tws-gui".into());
+    let program = sibling
+        .map(|p| p.into_os_string())
+        .unwrap_or_else(|| "vivo-tws-gui".into());
     let spawned = {
         use std::os::unix::process::CommandExt;
         Command::new(&program)
@@ -260,16 +284,28 @@ mod tests {
             transparency: Some(1),
             game: Some(false),
             battery: Some(Battery {
-                left: Slot { level: Some(98), charging: false },
-                right: Slot { level: Some(94), charging: false },
-                case: Slot { level: None, charging: false },
+                left: Slot {
+                    level: Some(98),
+                    charging: false,
+                },
+                right: Slot {
+                    level: Some(94),
+                    charging: false,
+                },
+                case: Slot {
+                    level: None,
+                    charging: false,
+                },
             }),
             ..Default::default()
         }
     }
 
     fn tws4_state_with_mode(m: Mode) -> State {
-        State { mode: Some(m), ..tws4_state() }
+        State {
+            mode: Some(m),
+            ..tws4_state()
+        }
     }
 
     fn radio_selected(menu: &[MenuItem<VivoTray>]) -> Option<usize> {
@@ -296,7 +332,10 @@ mod tests {
     #[test]
     fn tooltip_levels_and_charging() {
         let mut s = tws4_state_with_mode(Mode::Anc);
-        s.battery.as_mut().unwrap().case = Slot { level: Some(50), charging: true };
+        s.battery.as_mut().unwrap().case = Slot {
+            level: Some(50),
+            charging: true,
+        };
         assert_eq!(tooltip_text(&s), "ANC · Mild\nL 98% · R 94% · Case 50%⚡");
         s.mode = Some(Mode::Transparency);
         s.transparency = Some(2);
@@ -331,7 +370,12 @@ mod tests {
     #[test]
     fn icons_decode() {
         for m in [Some(Mode::Anc), Some(Mode::Transparency), Some(Mode::Off), None] {
-            let i = &VivoTray::test(State { connected: m.is_some(), mode: m, ..Default::default() }).icon_pixmap()[0];
+            let i = &VivoTray::test(State {
+                connected: m.is_some(),
+                mode: m,
+                ..Default::default()
+            })
+            .icon_pixmap()[0];
             assert_eq!((i.width, i.height, i.data.len()), (32, 32, 32 * 32 * 4));
         }
     }

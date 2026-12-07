@@ -32,19 +32,19 @@ impl Notifier {
             self.last_mode = None;
             return out;
         }
-        if cfg.low_battery > 0 {
-            if let Some(b) = next.battery {
-                for (i, (side, slot)) in [("Left", b.left), ("Right", b.right)].into_iter().enumerate() {
-                    self.battery(i, side, slot, cfg.low_battery, &mut out);
-                }
+        if cfg.low_battery > 0
+            && let Some(b) = next.battery
+        {
+            for (i, (side, slot)) in [("Left", b.left), ("Right", b.right)].into_iter().enumerate() {
+                self.battery(i, side, slot, cfg.low_battery, &mut out);
             }
         }
-        if cfg.notify_mode && prev.connected {
-            if let (Some(old), Some(new)) = (prev.mode.or(self.last_mode), next.mode) {
-                if old != new {
-                    out.push((TITLE.into(), format!("Noise control: {}", mode_label(new))));
-                }
-            }
+        if cfg.notify_mode
+            && prev.connected
+            && let (Some(old), Some(new)) = (prev.mode.or(self.last_mode), next.mode)
+            && old != new
+        {
+            out.push((TITLE.into(), format!("Noise control: {}", mode_label(new))));
         }
         if next.mode.is_some() {
             self.last_mode = next.mode;
@@ -96,8 +96,14 @@ mod tests {
             connected: true,
             found: true,
             battery: Some(Battery {
-                left: Slot { level: Some(l), charging: false },
-                right: Slot { level: Some(r), charging: false },
+                left: Slot {
+                    level: Some(l),
+                    charging: false,
+                },
+                right: Slot {
+                    level: Some(r),
+                    charging: false,
+                },
                 case: Slot::default(),
             }),
             ..Default::default()
@@ -123,7 +129,10 @@ mod tests {
         let cfg = Config::default();
         let mut n = Notifier::default();
         let low = with_battery(90, 10);
-        assert_eq!(n.check(&State::default(), &low, &cfg), vec![("vivo TWS".into(), "Right earbud battery is low: 10%".into())]);
+        assert_eq!(
+            n.check(&State::default(), &low, &cfg),
+            vec![("vivo TWS".into(), "Right earbud battery is low: 10%".into())]
+        );
         assert!(n.check(&low, &State::default(), &cfg).is_empty());
         assert_eq!(n.check(&State::default(), &low, &cfg).len(), 1);
     }
@@ -132,23 +141,48 @@ mod tests {
     fn charging_and_zero_threshold_silence() {
         let mut charging = with_battery(10, 90);
         charging.battery.as_mut().unwrap().left.charging = true;
-        assert!(Notifier::default().check(&State::default(), &charging, &Config::default()).is_empty());
-        let off = Config { low_battery: 0, ..Config::default() };
-        assert!(Notifier::default().check(&State::default(), &with_battery(1, 1), &off).is_empty());
+        assert!(
+            Notifier::default()
+                .check(&State::default(), &charging, &Config::default())
+                .is_empty()
+        );
+        let off = Config {
+            low_battery: 0,
+            ..Config::default()
+        };
+        assert!(
+            Notifier::default()
+                .check(&State::default(), &with_battery(1, 1), &off)
+                .is_empty()
+        );
     }
 
     #[test]
     fn mode_notice_only_when_enabled() {
-        let prev = State { connected: true, mode: Some(Mode::Off), ..Default::default() };
-        let next = State { mode: Some(Mode::Transparency), ..prev.clone() };
+        let prev = State {
+            connected: true,
+            mode: Some(Mode::Off),
+            ..Default::default()
+        };
+        let next = State {
+            mode: Some(Mode::Transparency),
+            ..prev.clone()
+        };
         assert!(Notifier::default().check(&prev, &next, &Config::default()).is_empty());
-        let cfg = Config { notify_mode: true, ..Config::default() };
+        let cfg = Config {
+            notify_mode: true,
+            ..Config::default()
+        };
         assert_eq!(
             Notifier::default().check(&prev, &next, &cfg),
             vec![("vivo TWS".into(), "Noise control: Transparency".into())]
         );
         // first state after connecting is not a "change"
-        let fresh = State { connected: true, mode: Some(Mode::Anc), ..Default::default() };
+        let fresh = State {
+            connected: true,
+            mode: Some(Mode::Anc),
+            ..Default::default()
+        };
         assert!(Notifier::default().check(&State::default(), &fresh, &cfg).is_empty());
     }
 }

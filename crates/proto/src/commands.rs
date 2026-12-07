@@ -3,11 +3,29 @@
 use crate::frame::{Frame, GAIA, VIVO};
 use crate::state::{Mode, State};
 
-const ANC_LEVELS: [(u8, &str); 7] =
-    [(3, "adaptive"), (1, "mild"), (0, "standard"), (2, "deep"), (5, "plane"), (6, "metro"), (7, "bus")];
+const ANC_LEVELS: [(u8, &str); 7] = [
+    (3, "adaptive"),
+    (1, "mild"),
+    (0, "standard"),
+    (2, "deep"),
+    (5, "plane"),
+    (6, "metro"),
+    (7, "bus"),
+];
 const TRANSPARENCY: [(u8, &str); 2] = [(1, "standard"), (2, "voice")];
-const EQ: [(u8, &str); 5] = [(0, "standard"), (1, "vocal"), (2, "bass"), (3, "treble"), (5, "audiobook")];
-const CYCLE: [(u8, &str); 4] = [(11, "all"), (10, "anc_transparency"), (8, "anc_off"), (9, "transparency_off")];
+const EQ: [(u8, &str); 5] = [
+    (0, "standard"),
+    (1, "vocal"),
+    (2, "bass"),
+    (3, "treble"),
+    (5, "audiobook"),
+];
+const CYCLE: [(u8, &str); 4] = [
+    (11, "all"),
+    (10, "anc_transparency"),
+    (8, "anc_off"),
+    (9, "transparency_off"),
+];
 
 const DEFAULT_ANC_LEVEL: u8 = 3;
 const DEFAULT_TRANSPARENCY: u8 = 1;
@@ -69,22 +87,38 @@ pub fn parse_setting(key: &str, value: &str) -> Result<Setting, String> {
     let unknown = |what: &str| format!("unknown {what} {value}");
     match key {
         "mode" => parse_mode(value).map(Setting::Mode).ok_or_else(|| unknown("mode")),
-        "anc-level" => lookup(&ANC_LEVELS, value).map(Setting::AncLevel).ok_or_else(|| unknown("ANC level")),
-        "transparency" => {
-            lookup(&TRANSPARENCY, value).map(Setting::Transparency).ok_or_else(|| unknown("transparency type"))
-        }
+        "anc-level" => lookup(&ANC_LEVELS, value)
+            .map(Setting::AncLevel)
+            .ok_or_else(|| unknown("ANC level")),
+        "transparency" => lookup(&TRANSPARENCY, value)
+            .map(Setting::Transparency)
+            .ok_or_else(|| unknown("transparency type")),
         "eq" => lookup(&EQ, value).map(Setting::Eq).ok_or_else(|| unknown("EQ preset")),
-        "cycle" => lookup(&CYCLE, value).map(Setting::Cycle).ok_or_else(|| unknown("long-press cycle")),
-        "game" => parse_bool(value).map(Setting::Game).ok_or_else(|| unknown("on/off value")),
-        "wear-detection" => parse_bool(value).map(Setting::WearDetection).ok_or_else(|| unknown("on/off value")),
-        "find" => parse_bool(value).map(Setting::Find).ok_or_else(|| unknown("on/off value")),
+        "cycle" => lookup(&CYCLE, value)
+            .map(Setting::Cycle)
+            .ok_or_else(|| unknown("long-press cycle")),
+        "game" => parse_bool(value)
+            .map(Setting::Game)
+            .ok_or_else(|| unknown("on/off value")),
+        "wear-detection" => parse_bool(value)
+            .map(Setting::WearDetection)
+            .ok_or_else(|| unknown("on/off value")),
+        "find" => parse_bool(value)
+            .map(Setting::Find)
+            .ok_or_else(|| unknown("on/off value")),
         _ => Err(format!("unknown setting {key}")),
     }
 }
 
 fn current_levels(state: &State) -> (u8, u8) {
-    let lvl = state.anc_level.filter(|l| ANC_LEVELS.iter().any(|&(c, _)| c == *l)).unwrap_or(DEFAULT_ANC_LEVEL);
-    let tr = state.transparency.filter(|t| TRANSPARENCY.iter().any(|&(c, _)| c == *t)).unwrap_or(DEFAULT_TRANSPARENCY);
+    let lvl = state
+        .anc_level
+        .filter(|l| ANC_LEVELS.iter().any(|&(c, _)| c == *l))
+        .unwrap_or(DEFAULT_ANC_LEVEL);
+    let tr = state
+        .transparency
+        .filter(|t| TRANSPARENCY.iter().any(|&(c, _)| c == *t))
+        .unwrap_or(DEFAULT_TRANSPARENCY);
     (lvl, tr)
 }
 
@@ -125,7 +159,9 @@ pub fn refresh_query(setting: &Setting) -> Option<Frame> {
 }
 
 pub fn next_mode(current: Option<Mode>, order: &[Mode]) -> Mode {
-    let Some(&first) = order.first() else { return Mode::Anc };
+    let Some(&first) = order.first() else {
+        return Mode::Anc;
+    };
     match current.and_then(|c| order.iter().position(|&m| m == c)) {
         Some(i) => order[(i + 1) % order.len()],
         None => first,
@@ -161,7 +197,10 @@ pub fn initial_queries() -> Vec<Frame> {
 
 /// Answer to the earbuds' time request (`0x8509`): plain binary, not BCD.
 pub fn time_reply(year: u16, month: u8, day: u8, hour: u8, minute: u8, second: u8) -> Frame {
-    v3(0x0509, [(year / 100) as u8, (year % 100) as u8, month, day, hour, minute, second])
+    v3(
+        0x0509,
+        [(year / 100) as u8, (year % 100) as u8, month, day, hour, minute, second],
+    )
 }
 
 fn name_of(table: &[(u8, &'static str)], code: u8) -> Option<&'static str> {

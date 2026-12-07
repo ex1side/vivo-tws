@@ -1,7 +1,10 @@
 use vivo_proto::*;
 
 fn hex(s: &str) -> Vec<u8> {
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect()
 }
 fn f(cmd: u16, p: &str) -> Frame {
     Frame::new(3, VIVO, cmd, hex(p))
@@ -11,12 +14,19 @@ fn f(cmd: u16, p: &str) -> Frame {
 fn noise() {
     let mut s = State::default();
     assert!(apply_report(&mut s, &f(0x8230, "00010101")));
-    assert_eq!((s.mode, s.anc_level, s.transparency), (Some(Mode::Off), Some(1), Some(1)));
+    assert_eq!(
+        (s.mode, s.anc_level, s.transparency),
+        (Some(Mode::Off), Some(1), Some(1))
+    );
 }
 
 #[test]
 fn noise_ack_short_payload_keeps_levels() {
-    let mut s = State { anc_level: Some(1), transparency: Some(1), ..Default::default() };
+    let mut s = State {
+        anc_level: Some(1),
+        transparency: Some(1),
+        ..Default::default()
+    };
     apply_report(&mut s, &f(0x8130, "0002"));
     assert_eq!((s.mode, s.anc_level), (Some(Mode::Transparency), Some(1)));
 }
@@ -34,23 +44,41 @@ fn battery_charging_bits() {
     let mut s = State::default();
     apply_report(&mut s, &f(0x8207, "0050506406"));
     let b = s.battery.unwrap();
-    assert_eq!((b.left.charging, b.right.charging, b.case.charging), (false, true, true));
+    assert_eq!(
+        (b.left.charging, b.right.charging, b.case.charging),
+        (false, true, true)
+    );
 }
 
 #[test]
 fn wear_right_worn_left_out() {
     let mut s = State::default();
     apply_report(&mut s, &f(0x820D, "0008"));
-    assert_eq!(s.wear.unwrap(), Wear { left: WearState::Out, right: WearState::Worn });
+    assert_eq!(
+        s.wear.unwrap(),
+        Wear {
+            left: WearState::Out,
+            right: WearState::Worn
+        }
+    );
 }
 
 #[test]
 fn eq_game_weardetect_cycle_tap() {
     let mut s = State::default();
-    for (c, p) in [(0x8218, "0002"), (0x8251, "0001"), (0x8203, "0001"), (0x8231, "00050b0b"), (0x8202, "000313")] {
+    for (c, p) in [
+        (0x8218, "0002"),
+        (0x8251, "0001"),
+        (0x8203, "0001"),
+        (0x8231, "00050b0b"),
+        (0x8202, "000313"),
+    ] {
         apply_report(&mut s, &f(c, p));
     }
-    assert_eq!((s.eq, s.game, s.wear_detection, s.cycle), (Some(2), Some(true), Some(true), Some(11)));
+    assert_eq!(
+        (s.eq, s.game, s.wear_detection, s.cycle),
+        (Some(2), Some(true), Some(true), Some(11))
+    );
     assert_eq!(s.double_tap.unwrap(), Tap { left: 3, right: 3 });
 }
 
@@ -58,13 +86,22 @@ fn eq_game_weardetect_cycle_tap() {
 fn model_and_chip() {
     let mut s = State::default();
     apply_report(&mut s, &f(0x821B, "000844504432333237410751434333303831"));
-    assert_eq!((s.model.as_deref(), s.chip.as_deref()), (Some("DPD2327A"), Some("QCC3081")));
+    assert_eq!(
+        (s.model.as_deref(), s.chip.as_deref()),
+        (Some("DPD2327A"), Some("QCC3081"))
+    );
 }
 
 #[test]
 fn devices() {
     let mut s = State::default();
-    apply_report(&mut s, &f(0x8249, "0002a8934aefe41c6c010c01086964656170616400a0fbc553b7eb7a020c00086950686f6e650000"));
+    apply_report(
+        &mut s,
+        &f(
+            0x8249,
+            "0002a8934aefe41c6c010c01086964656170616400a0fbc553b7eb7a020c00086950686f6e650000",
+        ),
+    );
     let d = s.devices.unwrap();
     assert_eq!((d[0].name.as_str(), d[0].state), ("ideapad", DeviceState::Connected));
     assert_eq!(d[0].mac, "A8:93:4A:EF:E4:1C");
@@ -92,7 +129,11 @@ fn error_status_and_unknown_cmd_ignored() {
 
 #[test]
 fn json_shape_matches_plugin() {
-    let mut s = State { connected: true, found: true, ..Default::default() };
+    let mut s = State {
+        connected: true,
+        found: true,
+        ..Default::default()
+    };
     apply_report(&mut s, &f(0x8230, "00000301"));
     apply_report(&mut s, &f(0x8207, "00645fff00"));
     let v = serde_json::to_value(&s).unwrap();

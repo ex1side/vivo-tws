@@ -74,8 +74,13 @@ async fn link_once(
     state: &watch::Sender<State>,
     handle_slot: &watch::Sender<Option<SessionHandle>>,
 ) -> Result<(), String> {
-    let session = bluer::Session::new().await.map_err(|e| format!("bluetooth unavailable: {e}"))?;
-    let adapter = session.default_adapter().await.map_err(|e| format!("no bluetooth adapter: {e}"))?;
+    let session = bluer::Session::new()
+        .await
+        .map_err(|e| format!("bluetooth unavailable: {e}"))?;
+    let adapter = session
+        .default_adapter()
+        .await
+        .map_err(|e| format!("no bluetooth adapter: {e}"))?;
     let mut adapter_events = adapter.events().await.map_err(|e| e.to_string())?;
 
     if !adapter.is_powered().await.unwrap_or(false) {
@@ -141,16 +146,21 @@ async fn link_once(
 async fn remember_firmware(state: &watch::Sender<State>, mac: &str) {
     let mut cache = Cache::load();
     if let Some(fw) = cache.firmware.get(mac).cloned() {
-        state.send_if_modified(|s| s.firmware.is_none() && { s.firmware = Some(fw); true });
+        state.send_if_modified(|s| {
+            s.firmware.is_none() && {
+                s.firmware = Some(fw);
+                true
+            }
+        });
     }
     let mut rx = state.subscribe();
     loop {
         let fw = rx.borrow_and_update().firmware.clone();
-        if let Some(fw) = fw {
-            if cache.firmware.get(mac) != Some(&fw) {
-                cache.firmware.insert(mac.to_string(), fw);
-                cache.save();
-            }
+        if let Some(fw) = fw
+            && cache.firmware.get(mac) != Some(&fw)
+        {
+            cache.firmware.insert(mac.to_string(), fw);
+            cache.save();
         }
         if rx.changed().await.is_err() {
             std::future::pending::<()>().await;
@@ -162,7 +172,9 @@ async fn find_device(adapter: &Adapter, configured: Option<&str>) -> Option<Devi
     let mut devices = Vec::new();
     let mut candidates = Vec::new();
     for addr in adapter.device_addresses().await.ok()? {
-        let Ok(dev) = adapter.device(addr) else { continue };
+        let Ok(dev) = adapter.device(addr) else {
+            continue;
+        };
         if !dev.is_paired().await.unwrap_or(false) {
             continue;
         }

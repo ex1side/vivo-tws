@@ -8,7 +8,7 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::sync::mpsc;
-use vivo_ipc::{parse_line, send_line, socket_path, Request, Response, ROLE_GUI};
+use vivo_ipc::{ROLE_GUI, Request, Response, parse_line, send_line, socket_path};
 use vivo_proto::State;
 
 const RETRY: Duration = Duration::from_secs(2);
@@ -31,7 +31,10 @@ pub struct CommandSender {
 
 impl CommandSender {
     pub fn set(&self, key: &str, value: impl ToString) {
-        let _ = self.tx.send(Request::Set { key: key.into(), value: value.to_string() });
+        let _ = self.tx.send(Request::Set {
+            key: key.into(),
+            value: value.to_string(),
+        });
     }
 
     pub fn refresh(&self) {
@@ -52,7 +55,13 @@ pub fn label_for(key: &str, value: u8) -> &'static str {
             (7, "Bus"),
         ],
         "transparency" => &[(1, "Standard"), (2, "Voice focus")],
-        "eq" => &[(0, "Standard"), (1, "Clear vocals"), (2, "Super bass"), (3, "Bright treble"), (5, "Audiobook")],
+        "eq" => &[
+            (0, "Standard"),
+            (1, "Clear vocals"),
+            (2, "Super bass"),
+            (3, "Bright treble"),
+            (5, "Audiobook"),
+        ],
         "cycle" => &[
             (11, "All three"),
             (10, "ANC ↔ Transparency"),
@@ -69,7 +78,11 @@ pub fn label_for(key: &str, value: u8) -> &'static str {
         ],
         _ => &[],
     };
-    table.iter().find(|&&(c, _)| c == value).map(|&(_, l)| l).unwrap_or("Unknown")
+    table
+        .iter()
+        .find(|&&(c, _)| c == value)
+        .map(|&(_, l)| l)
+        .unwrap_or("Unknown")
 }
 
 /// Start the background connection thread.
@@ -79,7 +92,10 @@ pub fn spawn_client() -> (std_mpsc::Receiver<ClientEvent>, CommandSender) {
     std::thread::Builder::new()
         .name("vivo-tws-client".into())
         .spawn(move || {
-            let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime");
             rt.block_on(run(events_tx, cmd_rx));
         })
         .expect("spawn client thread");
@@ -114,17 +130,27 @@ async fn run(events: std_mpsc::Sender<ClientEvent>, mut commands: mpsc::Unbounde
 
 /// Stream states until the connection ends.
 async fn subscribe(events: &std_mpsc::Sender<ClientEvent>) {
-    let Ok(stream) = UnixStream::connect(socket_path()).await else { return };
+    let Ok(stream) = UnixStream::connect(socket_path()).await else {
+        return;
+    };
     let (rd, mut wr) = stream.into_split();
-    if send_line(&mut wr, &Request::Subscribe { role: Some(ROLE_GUI.into()) }).await.is_err() {
+    if send_line(
+        &mut wr,
+        &Request::Subscribe {
+            role: Some(ROLE_GUI.into()),
+        },
+    )
+    .await
+    .is_err()
+    {
         return;
     }
     let mut lines = BufReader::new(rd).lines();
     while let Ok(Some(line)) = lines.next_line().await {
-        if let Some(event) = event_from_line(&line) {
-            if events.send(event).is_err() {
-                return;
-            }
+        if let Some(event) = event_from_line(&line)
+            && events.send(event).is_err()
+        {
+            return;
         }
     }
 }
@@ -150,13 +176,18 @@ pub fn window_already_open(socket: &Path) -> bool {
         stream.write_all(&line)?;
         let mut reply = String::new();
         StdBufReader::new(&stream).read_line(&mut reply)?;
-        Ok(parse_line::<Response>(&reply).ok().and_then(|r| r.raised).unwrap_or(false))
+        Ok(parse_line::<Response>(&reply)
+            .ok()
+            .and_then(|r| r.raised)
+            .unwrap_or(false))
     };
     probe().unwrap_or(false)
 }
 
 async fn command(req: &Request) -> Result<State, String> {
-    let stream = UnixStream::connect(socket_path()).await.map_err(|_| "vivo-tws service is not running".to_string())?;
+    let stream = UnixStream::connect(socket_path())
+        .await
+        .map_err(|_| "vivo-tws service is not running".to_string())?;
     let (rd, mut wr) = stream.into_split();
     send_line(&mut wr, req).await.map_err(|e| e.to_string())?;
     let line = BufReader::new(rd)
@@ -213,8 +244,14 @@ mod tests {
 
     #[test]
     fn raise_event_line_maps_to_raise() {
-        assert!(matches!(event_from_line(r#"{"event":"raise"}"#), Some(ClientEvent::Raise)));
-        assert!(matches!(event_from_line(r#"{"ok":true,"state":{"connected":true}}"#), Some(ClientEvent::State(_))));
+        assert!(matches!(
+            event_from_line(r#"{"event":"raise"}"#),
+            Some(ClientEvent::Raise)
+        ));
+        assert!(matches!(
+            event_from_line(r#"{"ok":true,"state":{"connected":true}}"#),
+            Some(ClientEvent::State(_))
+        ));
         assert!(event_from_line("garbage").is_none());
     }
 
@@ -224,6 +261,9 @@ mod tests {
         // SAFETY: set before the client thread starts; no other test reads this variable.
         unsafe { std::env::set_var("XDG_RUNTIME_DIR", dir.path()) };
         let (rx, _tx) = spawn_client();
-        assert!(matches!(rx.recv_timeout(Duration::from_secs(3)).unwrap(), ClientEvent::ServiceDown));
+        assert!(matches!(
+            rx.recv_timeout(Duration::from_secs(3)).unwrap(),
+            ClientEvent::ServiceDown
+        ));
     }
 }

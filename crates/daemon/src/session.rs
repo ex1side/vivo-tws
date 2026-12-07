@@ -55,7 +55,10 @@ pub struct SessionHandle {
 impl SessionHandle {
     pub async fn set(&self, setting: Setting) -> Result<(), String> {
         let (tx, rx) = oneshot::channel();
-        self.jobs.send(Job::Set(setting, tx)).await.map_err(|_| ERR_DISCONNECTED.to_string())?;
+        self.jobs
+            .send(Job::Set(setting, tx))
+            .await
+            .map_err(|_| ERR_DISCONNECTED.to_string())?;
         rx.await.unwrap_or_else(|_| Err(ERR_DISCONNECTED.to_string()))
     }
 
@@ -111,14 +114,25 @@ impl Session {
         let waiter: Waiter = Arc::new(Mutex::new(None));
 
         // Frames already buffered after the handshake reply are handled by the reader.
-        tokio::spawn(reader(rd, dec, events.clone(), waiter.clone(), raw_tx.clone(), closed_tx));
+        tokio::spawn(reader(
+            rd,
+            dec,
+            events.clone(),
+            waiter.clone(),
+            raw_tx.clone(),
+            closed_tx,
+        ));
         tokio::spawn(writer(wr, jobs_rx, raw_rx, events.clone(), waiter, closed_rx.clone()));
 
         for f in register_notifications().into_iter().chain(initial_queries()) {
             let _ = raw_tx.send(f);
         }
 
-        Ok(SessionHandle { jobs: jobs_tx, closed: closed_rx, state: events.subscribe() })
+        Ok(SessionHandle {
+            jobs: jobs_tx,
+            closed: closed_rx,
+            state: events.subscribe(),
+        })
     }
 }
 
@@ -264,7 +278,9 @@ async fn set_with_retry<W: AsyncWrite + Unpin>(
         let frame = build_set(setting, &events.borrow());
         match exchange(wr, &frame, ack_cmd(setting), ACK_TIMEOUT, waiter, closed).await? {
             0 => {}
-            status => return Err(format!("the earbuds rejected the setting (status {status})")),
+            status => {
+                return Err(format!("the earbuds rejected the setting (status {status})"));
+            }
         }
         if let Some(q) = refresh_query(setting) {
             // Best effort: the ack already carries the new value for most settings.

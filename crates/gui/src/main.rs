@@ -36,12 +36,21 @@ fn main() {
         gpui_kit::init(cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(430.), px(720.)), cx))),
-            titlebar: Some(TitlebarOptions { title: Some("vivo TWS".into()), ..Default::default() }),
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                None,
+                size(px(430.), px(720.)),
+                cx,
+            ))),
+            titlebar: Some(TitlebarOptions {
+                title: Some("vivo TWS".into()),
+                ..Default::default()
+            }),
             app_id: Some("vivo-tws-gui".into()),
             ..Default::default()
         };
-        gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| view::VivoView::new(window, cx, events, cmd)))
-            .detach_and_log_err(cx);
+        gpui_kit::open_window(options, cx, move |window, cx| {
+            cx.new(|cx| view::VivoView::new(window, cx, events, cmd))
+        })
+        .detach_and_log_err(cx);
     });
 }

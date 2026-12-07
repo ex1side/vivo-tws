@@ -1,6 +1,6 @@
 mod fake_buds;
 
-use fake_buds::{wait_until, FakeBuds};
+use fake_buds::{FakeBuds, wait_until};
 use tokio::sync::watch;
 use vivo_proto::{Mode, Setting, State, WearState};
 use vivo_tws::session::{Session, SessionError};
@@ -13,7 +13,10 @@ async fn start_populates_state() {
     wait_until(&rx, |s| s.model.is_some() && s.devices.is_some()).await;
     let s = rx.borrow().clone();
     assert!(s.connected);
-    assert_eq!((s.mode, s.eq, s.chip.as_deref()), (Some(Mode::Off), Some(2), Some("QCC3081")));
+    assert_eq!(
+        (s.mode, s.eq, s.chip.as_deref()),
+        (Some(Mode::Off), Some(2), Some("QCC3081"))
+    );
     assert!(buds.saw(0x0509), "time request answered");
     assert!(buds.saw(0x0206), "notifications registered");
 }
@@ -85,7 +88,10 @@ async fn handshake_timeout() {
     let (buds, stream) = FakeBuds::tws4();
     buds.silent_on(0x0300);
     let (tx, _rx) = watch::channel(State::default());
-    assert!(matches!(Session::start(stream, tx).await, Err(SessionError::HandshakeTimeout)));
+    assert!(matches!(
+        Session::start(stream, tx).await,
+        Err(SessionError::HandshakeTimeout)
+    ));
 }
 
 #[tokio::test]

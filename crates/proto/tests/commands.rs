@@ -1,29 +1,49 @@
 use vivo_proto::*;
 
 fn hex(s: &str) -> Vec<u8> {
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect()
 }
 
 #[test]
 fn mode_keeps_current_levels() {
-    let s = State { anc_level: Some(0), transparency: Some(2), ..Default::default() };
-    assert_eq!(build_set(&Setting::Mode(Mode::Transparency), &s).encode(), hex("FF030003001B0130020002"));
+    let s = State {
+        anc_level: Some(0),
+        transparency: Some(2),
+        ..Default::default()
+    };
+    assert_eq!(
+        build_set(&Setting::Mode(Mode::Transparency), &s).encode(),
+        hex("FF030003001B0130020002")
+    );
 }
 
 #[test]
 fn mode_defaults_levels_when_unknown() {
-    assert_eq!(build_set(&Setting::Mode(Mode::Anc), &State::default()).payload, vec![0, 3, 1]);
+    assert_eq!(
+        build_set(&Setting::Mode(Mode::Anc), &State::default()).payload,
+        vec![0, 3, 1]
+    );
 }
 
 #[test]
 fn anc_level_switches_to_anc() {
-    let s = State { transparency: Some(2), ..Default::default() };
+    let s = State {
+        transparency: Some(2),
+        ..Default::default()
+    };
     assert_eq!(build_set(&Setting::AncLevel(2), &s).payload, vec![0, 2, 2]);
 }
 
 #[test]
 fn standard_level_zero_is_not_treated_as_missing() {
-    let s = State { anc_level: Some(0), transparency: Some(1), ..Default::default() };
+    let s = State {
+        anc_level: Some(0),
+        transparency: Some(1),
+        ..Default::default()
+    };
     assert_eq!(build_set(&Setting::Mode(Mode::Off), &s).payload, vec![1, 0, 1]);
 }
 
@@ -45,7 +65,10 @@ fn ack_commands() {
 
 #[test]
 fn parse_vocabulary() {
-    assert_eq!(parse_setting("mode", "aware").unwrap(), Setting::Mode(Mode::Transparency));
+    assert_eq!(
+        parse_setting("mode", "aware").unwrap(),
+        Setting::Mode(Mode::Transparency)
+    );
     assert_eq!(parse_setting("anc-level", "deep").unwrap(), Setting::AncLevel(2));
     assert_eq!(parse_setting("eq", "bass").unwrap(), Setting::Eq(2));
     assert_eq!(parse_setting("game", "yes").unwrap(), Setting::Game(true));

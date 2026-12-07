@@ -9,7 +9,7 @@ use tokio::net::UnixStream;
 use tokio::sync::{mpsc, watch};
 use vivo_proto::{Mode, State};
 use vivo_tws::config::Config;
-use vivo_tws::server::{bind, serve, Windows};
+use vivo_tws::server::{Windows, bind, serve};
 use vivo_tws::session::{Session, SessionHandle};
 
 struct Rig {
@@ -24,8 +24,11 @@ async fn rig(with_buds: bool) -> Rig {
     let path = dir.path().join("s.sock");
     let (buds, stream) = FakeBuds::tws4();
     let (state_tx, state_rx) = watch::channel(State::default());
-    let handle: Option<SessionHandle> =
-        if with_buds { Some(Session::start(stream, state_tx.clone()).await.unwrap()) } else { None };
+    let handle: Option<SessionHandle> = if with_buds {
+        Some(Session::start(stream, state_tx.clone()).await.unwrap())
+    } else {
+        None
+    };
     let (_slot_tx, slot_rx) = watch::channel(handle);
     let (_cfg_tx, cfg_rx) = watch::channel(Config::default());
     let (open_tx, open_rx) = mpsc::channel(4);
@@ -34,7 +37,12 @@ async fn rig(with_buds: bool) -> Rig {
         let _keep = (_slot_tx, _cfg_tx, state_tx);
         serve(listener, state_rx, slot_rx, cfg_rx, Windows::new(open_tx)).await
     });
-    Rig { buds, path, open_rx, _dir: dir }
+    Rig {
+        buds,
+        path,
+        open_rx,
+        _dir: dir,
+    }
 }
 
 struct Client {
@@ -45,7 +53,10 @@ struct Client {
 impl Client {
     async fn connect(path: &Path) -> Client {
         let (rd, wr) = UnixStream::connect(path).await.unwrap().into_split();
-        Client { rd: BufReader::new(rd), wr }
+        Client {
+            rd: BufReader::new(rd),
+            wr,
+        }
     }
     async fn send(&mut self, line: &str) {
         self.wr.write_all(format!("{line}\n").as_bytes()).await.unwrap();
@@ -194,8 +205,15 @@ async fn stale_socket_is_replaced_live_one_refused() {
 fn config_defaults_and_partial_file() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path().join("c.toml");
-    assert_eq!(Config::load(&p).toggle_modes, vec![Mode::Anc, Mode::Transparency, Mode::Off]);
-    std::fs::write(&p, "tray = false\nlow_battery = 20\ntoggle_modes = [\"anc\", \"off\"]\n").unwrap();
+    assert_eq!(
+        Config::load(&p).toggle_modes,
+        vec![Mode::Anc, Mode::Transparency, Mode::Off]
+    );
+    std::fs::write(
+        &p,
+        "tray = false\nlow_battery = 20\ntoggle_modes = [\"anc\", \"off\"]\n",
+    )
+    .unwrap();
     let c = Config::load(&p);
     assert!(!c.tray);
     assert_eq!(c.low_battery, 20);
@@ -240,7 +258,10 @@ async fn probe_never_launches_and_gui_leaving_is_noticed() {
     {
         let mut gui = Client::connect(&r.path).await;
         gui.request(r#"{"cmd":"subscribe","role":"gui"}"#).await;
-        assert_eq!(c.request(r#"{"cmd":"open-window","launch":false}"#).await["raised"], true);
+        assert_eq!(
+            c.request(r#"{"cmd":"open-window","launch":false}"#).await["raised"],
+            true
+        );
     }
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     assert_eq!(c.request(r#"{"cmd":"open-window"}"#).await["raised"], false);

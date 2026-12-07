@@ -5,7 +5,11 @@ const BIN: &str = env!("CARGO_BIN_EXE_vivo-tws");
 #[test]
 fn no_service_message_and_exit_1() {
     let dir = tempfile::tempdir().unwrap();
-    let out = Command::new(BIN).arg("status").env("XDG_RUNTIME_DIR", dir.path()).output().unwrap();
+    let out = Command::new(BIN)
+        .arg("status")
+        .env("XDG_RUNTIME_DIR", dir.path())
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(1));
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("systemctl --user enable --now vivo-tws"), "{err}");
@@ -41,7 +45,9 @@ fn watch_follow_reports_service_down_and_keeps_running() {
         .spawn()
         .unwrap();
     let mut line = String::new();
-    BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
     assert_eq!(line.trim(), r#"{"serviceDown":true}"#);
     std::thread::sleep(std::time::Duration::from_millis(300));
     assert!(child.try_wait().unwrap().is_none(), "keeps retrying instead of exiting");
