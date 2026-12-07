@@ -87,3 +87,40 @@ async fn handshake_timeout() {
     let (tx, _rx) = watch::channel(State::default());
     assert!(matches!(Session::start(stream, tx).await, Err(SessionError::HandshakeTimeout)));
 }
+
+#[tokio::test]
+async fn rejected_set_is_an_error() {
+    let (buds, stream) = FakeBuds::tws4();
+    buds.reject_on(0x0151);
+    let (tx, rx) = watch::channel(State::default());
+    let h = Session::start(stream, tx).await.unwrap();
+    let err = h.set(Setting::Game(true)).await.unwrap_err();
+    assert!(err.contains("rejected"), "{err}");
+    assert_eq!(rx.borrow().pending, None);
+    h.set(Setting::Eq(1)).await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn noise_change_ignored_mid_transition_is_retried() {
+    let (buds, stream) = FakeBuds::tws4();
+    let (tx, rx) = watch::channel(State::default());
+    let h = Session::start(stream, tx).await.unwrap();
+    wait_until(&rx, |s| s.mode.is_some()).await;
+    buds.ignore_next(0x0130, 1);
+    h.set(Setting::Mode(Mode::Anc)).await.unwrap();
+    assert_eq!(rx.borrow().mode, Some(Mode::Anc));
+    assert_eq!(buds.sets_seen(0x0130), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn noise_change_that_never_applies_is_an_error() {
+    let (buds, stream) = FakeBuds::tws4();
+    let (tx, rx) = watch::channel(State::default());
+    let h = Session::start(stream, tx).await.unwrap();
+    wait_until(&rx, |s| s.mode.is_some()).await;
+    buds.ignore_next(0x0130, 100);
+    let err = h.set(Setting::Mode(Mode::Transparency)).await.unwrap_err();
+    assert!(err.contains("did not switch"), "{err}");
+    assert_eq!(rx.borrow().mode, Some(Mode::Off));
+    assert_eq!(rx.borrow().pending, None);
+}

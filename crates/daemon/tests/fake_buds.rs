@@ -18,6 +18,9 @@ struct Inner {
     seen: Vec<u16>,
     sets: HashMap<u16, Vec<u8>>,
     silent: HashSet<u16>,
+    reject: HashSet<u16>,
+    /// Sets of a command that are acked but not applied (earbuds busy switching modes).
+    ignore: HashMap<u16, u32>,
     noise: [u8; 3],
     eq: u8,
     game: u8,
@@ -58,6 +61,17 @@ impl FakeBuds {
     }
     pub fn last_set(&self, cmd: u16) -> Option<Vec<u8>> {
         self.inner.lock().unwrap().sets.get(&cmd).cloned()
+    }
+    /// Ack the next `n` sets of `cmd` without applying them.
+    pub fn ignore_next(&self, cmd: u16, n: u32) {
+        self.inner.lock().unwrap().ignore.insert(cmd, n);
+    }
+    pub fn sets_seen(&self, cmd: u16) -> usize {
+        self.inner.lock().unwrap().seen.iter().filter(|&&c| c == cmd).count()
+    }
+    /// Answer this set command with a non-zero status byte.
+    pub fn reject_on(&self, cmd: u16) {
+        self.inner.lock().unwrap().reject.insert(cmd);
     }
     pub fn silent_on(&self, cmd: u16) {
         self.inner.lock().unwrap().silent.insert(cmd);
@@ -125,7 +139,16 @@ async fn run(mut io: DuplexStream, inner: Arc<Mutex<Inner>>, mut ctl: mpsc::Unbo
                         let mut g = inner.lock().unwrap();
                         g.seen.push(f.cmd);
                         if f.cmd & 0xFF00 == 0x0100 { g.sets.insert(f.cmd, f.payload.clone()); }
-                        if g.silent.contains(&f.cmd) { vec![] } else { reply(&mut g, &f) }
+                        if g.silent.contains(&f.cmd) {
+                            vec![]
+                        } else if g.reject.contains(&f.cmd) {
+                            vec![Frame::new(3, VIVO, f.cmd | 0x8000, vec![1])]
+                        } else if g.ignore.get(&f.cmd).is_some_and(|&n| n > 0) {
+                            *g.ignore.get_mut(&f.cmd).unwrap() -= 1;
+                            vec![Frame::new(3, VIVO, f.cmd | 0x8000, vec![0, f.payload[0]])]
+                        } else {
+                            reply(&mut g, &f)
+                        }
                     };
                     for r in out {
                         if io.write_all(&r.encode()).await.is_err() { return; }

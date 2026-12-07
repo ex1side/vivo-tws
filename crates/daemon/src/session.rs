@@ -16,6 +16,8 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(3);
 const ACK_TIMEOUT: Duration = Duration::from_secs(2);
 const REFRESH_TIMEOUT: Duration = Duration::from_secs(1);
 const BATTERY_INTERVAL: Duration = Duration::from_secs(300);
+const NOISE_ATTEMPTS: u32 = 3;
+const NOISE_RETRY_DELAY: Duration = Duration::from_secs(1);
 
 pub const ERR_DISCONNECTED: &str = "earbuds disconnected";
 
@@ -40,8 +42,8 @@ enum Job {
     Set(Setting, oneshot::Sender<Result<(), String>>),
 }
 
-/// Who is waiting for which reply command.
-type Waiter = Arc<Mutex<Option<(u16, oneshot::Sender<()>)>>>;
+/// Who is waiting for which reply command; receives the reply's status byte.
+type Waiter = Arc<Mutex<Option<(u16, oneshot::Sender<u8>)>>>;
 
 #[derive(Clone)]
 pub struct SessionHandle {
@@ -160,7 +162,7 @@ async fn reader<R: AsyncRead + Unpin>(
             let mut w = waiter.lock().unwrap();
             if w.as_ref().is_some_and(|(cmd, _)| *cmd == f.cmd) {
                 let (_, tx) = w.take().unwrap();
-                let _ = tx.send(());
+                let _ = tx.send(f.payload.first().copied().unwrap_or(0));
             }
         }
         match rd.read(&mut buf).await {
@@ -204,7 +206,8 @@ async fn writer<W: AsyncWrite + Unpin>(
     }
 }
 
-/// Send `frame`, then wait for `reply_cmd` (or the connection closing / timeout).
+/// Send `frame`, then wait for `reply_cmd` (or the connection closing / timeout);
+/// returns the reply's status byte (0 = ok).
 async fn exchange<W: AsyncWrite + Unpin>(
     wr: &mut WriteHalf<W>,
     frame: &Frame,
@@ -212,7 +215,7 @@ async fn exchange<W: AsyncWrite + Unpin>(
     timeout: Duration,
     waiter: &Waiter,
     closed: &mut watch::Receiver<bool>,
-) -> Result<(), String> {
+) -> Result<u8, String> {
     let (tx, rx) = oneshot::channel();
     *waiter.lock().unwrap() = Some((reply_cmd, tx));
     write(wr, frame).await.map_err(|_| ERR_DISCONNECTED.to_string())?;
@@ -225,6 +228,16 @@ async fn exchange<W: AsyncWrite + Unpin>(
     result
 }
 
+/// For noise settings: whether `state` shows the requested mode (and level / type).
+fn noise_applied(setting: &Setting, state: &State) -> Option<bool> {
+    match *setting {
+        Setting::Mode(m) => Some(state.mode == Some(m)),
+        Setting::AncLevel(l) => Some(state.mode == Some(Mode::Anc) && state.anc_level == Some(l)),
+        Setting::Transparency(t) => Some(state.mode == Some(Mode::Transparency) && state.transparency == Some(t)),
+        _ => None,
+    }
+}
+
 async fn run_set<W: AsyncWrite + Unpin>(
     wr: &mut WriteHalf<W>,
     setting: &Setting,
@@ -232,15 +245,40 @@ async fn run_set<W: AsyncWrite + Unpin>(
     waiter: &Waiter,
     closed: &mut watch::Receiver<bool>,
 ) -> Result<(), String> {
-    let frame = build_set(setting, &events.borrow());
     events.send_modify(|s| s.pending = Some(setting.key().to_string()));
-    let result = exchange(wr, &frame, ack_cmd(setting), ACK_TIMEOUT, waiter, closed).await;
-    if result.is_ok() {
+    let result = set_with_retry(wr, setting, events, waiter, closed).await;
+    events.send_modify(|s| s.pending = None);
+    result
+}
+
+/// The earbuds ack but ignore a noise change while the previous one is still
+/// switching (~1-2 s): re-read the mode after each set and resend if needed.
+async fn set_with_retry<W: AsyncWrite + Unpin>(
+    wr: &mut WriteHalf<W>,
+    setting: &Setting,
+    events: &watch::Sender<State>,
+    waiter: &Waiter,
+    closed: &mut watch::Receiver<bool>,
+) -> Result<(), String> {
+    for attempt in 1..=NOISE_ATTEMPTS {
+        let frame = build_set(setting, &events.borrow());
+        match exchange(wr, &frame, ack_cmd(setting), ACK_TIMEOUT, waiter, closed).await? {
+            0 => {}
+            status => return Err(format!("the earbuds rejected the setting (status {status})")),
+        }
         if let Some(q) = refresh_query(setting) {
             // Best effort: the ack already carries the new value for most settings.
             let _ = exchange(wr, &q, q.cmd | 0x8000, REFRESH_TIMEOUT, waiter, closed).await;
         }
+        if noise_applied(setting, &events.borrow()) != Some(false) {
+            return Ok(());
+        }
+        if attempt < NOISE_ATTEMPTS {
+            tokio::select! {
+                _ = tokio::time::sleep(NOISE_RETRY_DELAY) => {}
+                _ = wait_closed(closed) => return Err(ERR_DISCONNECTED.to_string()),
+            }
+        }
     }
-    events.send_modify(|s| s.pending = None);
-    result
+    Err("the earbuds did not switch modes; try again in a moment".to_string())
 }
