@@ -1,6 +1,6 @@
 # vivo-tws — design
 
-Date: 2026-12-07 · Status: awaiting approval
+Date: 2026-12-07 · Status: approved
 
 ## Intent
 
@@ -200,6 +200,12 @@ never opens RFCOMM itself.
   ends. Bar and panel stay as they are (same JSON).
 - Remove `vivo_tws.py`; dependency becomes `vivo-tws`.
 - Done after the service is usable, as the last milestone.
+- **Before changing the plugin**, release the current standalone version
+  (Python helper, no backend needed) so users can keep installing it: tag the
+  current commit `v1.0.0` and publish a GitHub release describing it as the
+  standalone edition. The migrated plugin becomes `2.0.0` (`version` in
+  `plugin.toml`), and both READMEs say which to pick: 1.x needs only
+  `python3`, 2.x needs the `vivo-tws` service and gets live updates.
 
 ### Testing
 
