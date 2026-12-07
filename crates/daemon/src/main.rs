@@ -1,1 +1,59 @@
-fn main() {}
+use std::process::ExitCode;
+
+use tokio::signal::unix::{signal, SignalKind};
+use tokio::sync::{mpsc, watch};
+use vivo_proto::State;
+use vivo_tws::config::{self, Config};
+use vivo_tws::{link, server};
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    match std::env::args().nth(1).as_deref() {
+        Some("daemon") => daemon().await,
+        _ => {
+            eprintln!("usage: vivo-tws daemon");
+            ExitCode::from(2)
+        }
+    }
+}
+
+async fn daemon() -> ExitCode {
+    let cfg_path = config::path();
+    let (cfg_tx, cfg_rx) = watch::channel(Config::load(&cfg_path));
+    let sock = vivo_ipc::socket_path();
+    let listener = match server::bind(&sock) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("vivo-tws: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let (state_tx, state_rx) = watch::channel(State::default());
+    let (slot_tx, slot_rx) = watch::channel(None);
+    let (open_tx, mut open_rx) = mpsc::channel(4);
+
+    tokio::spawn(link::run_link(cfg_rx.clone(), state_tx, slot_tx));
+    tokio::spawn(server::serve(listener, state_rx, slot_rx, cfg_rx, open_tx));
+    tokio::spawn(async move { while open_rx.recv().await.is_some() {} });
+
+    let (mut hup, mut term, mut int) = match (
+        signal(SignalKind::hangup()),
+        signal(SignalKind::terminate()),
+        signal(SignalKind::interrupt()),
+    ) {
+        (Ok(a), Ok(b), Ok(c)) => (a, b, c),
+        _ => {
+            eprintln!("vivo-tws: cannot install signal handlers");
+            return ExitCode::FAILURE;
+        }
+    };
+    loop {
+        tokio::select! {
+            _ = hup.recv() => { cfg_tx.send_replace(Config::load(&cfg_path)); }
+            _ = term.recv() => break,
+            _ = int.recv() => break,
+        }
+    }
+    let _ = std::fs::remove_file(&sock);
+    ExitCode::SUCCESS
+}

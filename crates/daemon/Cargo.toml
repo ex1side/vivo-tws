@@ -17,8 +17,10 @@ futures-util = "0.3.34"
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+toml = "1.2.3"
 vivo-ipc.workspace = true
 vivo-proto.workspace = true
 
 [dev-dependencies]
+tempfile = "3.27.0"
 tokio = { workspace = true, features = ["test-util"] }
