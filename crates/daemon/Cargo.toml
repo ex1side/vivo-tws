@@ -26,6 +26,8 @@ vivo-ipc.workspace = true
 vivo-proto.workspace = true
 
 [dev-dependencies]
+# same zbus major as ksni, for the fake tray host in tests/tray.rs
+zbus = { version = "5", default-features = false, features = ["tokio"] }
 tempfile = "3.27.0"
 tokio = { workspace = true, features = ["test-util"] }
 
