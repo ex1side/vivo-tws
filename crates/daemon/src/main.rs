@@ -7,7 +7,7 @@ use tokio::sync::{mpsc, watch};
 use vivo_proto::State;
 use vivo_tws::config::{self, Config};
 use vivo_tws::cli::{self, Cli, Cmd};
-use vivo_tws::{link, server};
+use vivo_tws::{link, notify, server};
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -34,6 +34,7 @@ async fn daemon(no_tray: bool) -> ExitCode {
     let (slot_tx, slot_rx) = watch::channel(None);
     let (open_tx, mut open_rx) = mpsc::channel(4);
 
+    tokio::spawn(notify::run_notifier(state_rx.clone(), cfg_rx.clone()));
     tokio::spawn(link::run_link(cfg_rx.clone(), state_tx, slot_tx));
     tokio::spawn(server::serve(listener, state_rx, slot_rx, cfg_rx, open_tx));
     tokio::spawn(async move { while open_rx.recv().await.is_some() {} });
