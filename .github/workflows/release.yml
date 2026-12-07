@@ -48,8 +48,32 @@ jobs:
           path: out/*
           if-no-files-found: error
 
-  publish:
+  arch:
+    name: pacman packages
     needs: build
+    runs-on: ubuntu-22.04
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          path: out
+          merge-multiple: true
+      - name: makepkg (repackages the prebuilt binaries for x86_64 and aarch64)
+        run: |
+          useradd -m builder
+          chown -R builder out
+          su builder -c "sh dist/arch-package.sh out ${GITHUB_REF_NAME#v}"
+          mkdir arch && mv out/*.pkg.tar.zst arch/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-arch
+          path: arch/*
+          if-no-files-found: error
+
+  publish:
+    needs: [build, arch]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
@@ -79,7 +103,7 @@ jobs:
 
           - **Debian / Ubuntu:** \`sudo apt install ./vivo-tws_${version}-1_amd64.deb\` (arm64: \`_arm64.deb\`)
           - **Fedora / openSUSE:** \`sudo dnf install ./vivo-tws-${version}-1.x86_64.rpm\` (or \`.aarch64.rpm\`)
-          - **Arch:** build the attached \`PKGBUILD\` (\`vivo-tws-bin\`) with \`makepkg -si\`
+          - **Arch:** \`sudo pacman -U ./vivo-tws-bin-${version}-1-x86_64.pkg.tar.zst\` (or \`-aarch64\`), or build the attached \`PKGBUILD\` with \`makepkg -si\`
           - **Any distro:** extract \`vivo-tws-${version}-<arch>-linux.tar.gz\` and run \`./install.sh\` (installs into \`~/.local\`)
 
           After a package install, start the service for your user:
