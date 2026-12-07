@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=vivo TWS
+GenericName=Earbuds settings
+Comment=Noise control, battery and sound settings for vivo TWS earbuds
+Exec=vivo-tws-gui
+Icon=vivo-tws
+Terminal=false
+Categories=AudioVideo;Audio;Settings;HardwareSettings;
+Keywords=earbuds;headphones;anc;noise;bluetooth;vivo;
+StartupWMClass=vivo-tws-gui

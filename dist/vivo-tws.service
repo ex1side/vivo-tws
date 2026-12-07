@@ -1,0 +1,13 @@
+[Unit]
+Description=vivo TWS earbuds service
+After=bluetooth.target graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/vivo-tws daemon
+Restart=on-failure
+RestartSec=3
+ExecReload=/bin/kill -HUP $MAINPID
+
+[Install]
+WantedBy=graphical-session.target
