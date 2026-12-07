@@ -49,7 +49,11 @@ pub enum Cmd {
     /// Change a setting: mode, anc-level, transparency, eq, game, wear-detection, cycle, find
     Set { key: String, value: String },
     /// Print the state as one JSON line per change
-    Watch,
+    Watch {
+        /// Keep running: print {"serviceDown":true} while the service is unavailable and reconnect
+        #[arg(long)]
+        follow: bool,
+    },
     /// Open the settings window
     Open,
 }
@@ -123,19 +127,65 @@ pub fn human_status(s: &State) -> String {
     format!("{mode}\n{}", battery_line(s))
 }
 
-async fn watch() -> Result<(), Failure> {
-    let (mut lines, mut wr) = connect().await?;
-    send_line(&mut wr, &Request::Subscribe { role: None }).await?;
+/// Print one line and flush; false when stdout is gone (e.g. piped into head).
+fn emit(line: &str) -> bool {
     let mut out = std::io::stdout().lock();
-    while let Some(resp) = read_response(&mut lines).await? {
-        if let Some(state) = resp.state {
-            let line = serde_json::to_string(&state).map_err(|e| Failure::Earbuds(e.to_string()))?;
-            if writeln!(out, "{line}").and_then(|_| out.flush()).is_err() {
-                return Ok(()); // stdout closed (e.g. piped into head)
+    writeln!(out, "{line}").and_then(|_| out.flush()).is_ok()
+}
+
+enum WatchEnd {
+    /// The service closed the stream (or could not be reached); true if any state was printed.
+    Closed(Failure, bool),
+    StdoutGone,
+}
+
+async fn watch_once() -> WatchEnd {
+    let mut printed = false;
+    let (mut lines, mut wr) = match connect().await {
+        Ok(c) => c,
+        Err(e) => return WatchEnd::Closed(e, false),
+    };
+    if let Err(e) = send_line(&mut wr, &Request::Subscribe { role: None }).await {
+        return WatchEnd::Closed(e.into(), false);
+    }
+    loop {
+        match read_response(&mut lines).await {
+            Ok(Some(Response { state: Some(state), .. })) => {
+                let line = serde_json::to_string(&state).unwrap_or_default();
+                if !emit(&line) {
+                    return WatchEnd::StdoutGone;
+                }
+                printed = true;
             }
+            Ok(Some(_)) => {}
+            Ok(None) => return WatchEnd::Closed(Failure::NoService, printed),
+            Err(e) => return WatchEnd::Closed(e, printed),
         }
     }
-    Ok(())
+}
+
+async fn watch(follow: bool) -> Result<(), Failure> {
+    if !follow {
+        return match watch_once().await {
+            WatchEnd::Closed(Failure::NoService, _) | WatchEnd::StdoutGone => Ok(()),
+            WatchEnd::Closed(e, _) => Err(e),
+        };
+    }
+    // Print the marker once per outage; the next state line after a reconnect ends it.
+    let mut reported_down = false;
+    loop {
+        match watch_once().await {
+            WatchEnd::StdoutGone => return Ok(()),
+            WatchEnd::Closed(_, printed) => reported_down &= !printed,
+        }
+        if !reported_down {
+            if !emit(r#"{"serviceDown":true}"#) {
+                return Ok(());
+            }
+            reported_down = true;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
 }
 
 /// Run a client subcommand (everything except `daemon`).
@@ -143,7 +193,7 @@ pub async fn run(cmd: Cmd) -> ExitCode {
     let set = |key: &str, value: &str| Request::Set { key: key.into(), value: value.into() };
     let result = match cmd {
         Cmd::Daemon { .. } => unreachable!("handled by main"),
-        Cmd::Watch => watch().await.map(|_| None),
+        Cmd::Watch { follow } => watch(follow).await.map(|_| None),
         Cmd::Status { json: true } => request(&Request::Status)
             .await
             .map(|s| Some(serde_json::to_string_pretty(&s).unwrap_or_default())),

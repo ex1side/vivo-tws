@@ -36,9 +36,16 @@ extension, or skip the tray and open **vivo TWS** from the app launcher.
 
 ### Noctalia
 
-Plugin 2.x uses this service. If you use the plugin's bar widget, you can hide the tray icon
-with `tray = false` (see below). Plugin 1.x talks to the earbuds directly; only one program can
-hold the connection at a time, so don't run plugin 1.x and this service together.
+The [Noctalia plugin](https://github.com/ex1side/noctalia-vivo-tws) comes in two editions:
+
+- **2.x** uses this service: it follows `vivo-tws watch --follow`, so the bar and panel update
+  the moment something changes, and sends changes through the CLI. Install this service first.
+  If the plugin's bar widget is enough, hide the tray icon with `tray = false` (see below).
+- **[1.0.0](https://github.com/ex1side/noctalia-vivo-tws/releases/tag/v1.0.0)** is the
+  standalone edition: a bundled Python helper that polls every 30 s, no service needed.
+
+Only one program can hold the earbuds' control connection, so don't run plugin 1.x and this
+service together.
 
 ## CLI
 
@@ -49,7 +56,8 @@ vivo-tws battery
 vivo-tws anc | transparency | off      # aliases: on/nc, tr/aware, normal
 vivo-tws toggle [modes...]   # cycle, e.g. `vivo-tws toggle anc transparency`
 vivo-tws set <key> <value>
-vivo-tws watch               # one JSON line per state change
+vivo-tws watch [--follow]    # one JSON line per state change; --follow keeps running and
+                             # prints {"serviceDown":true} while the service is unavailable
 vivo-tws open                # open the settings window
 vivo-tws daemon [--no-tray]  # the service itself (started by systemd)
 ```
