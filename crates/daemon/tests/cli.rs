@@ -54,3 +54,29 @@ fn watch_follow_reports_service_down_and_keeps_running() {
     child.kill().unwrap();
     let _ = child.wait();
 }
+
+#[test]
+fn daemon_keeps_running_without_tray_or_bluetooth() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut child = Command::new(BIN)
+        .arg("daemon")
+        .env("XDG_RUNTIME_DIR", dir.path())
+        .env("XDG_CONFIG_HOME", dir.path())
+        .env("XDG_CACHE_HOME", dir.path())
+        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/session")
+        .env("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/system")
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    let still_running = child.try_wait().unwrap().is_none();
+    let status = Command::new(BIN)
+        .arg("status")
+        .env("XDG_RUNTIME_DIR", dir.path())
+        .output()
+        .unwrap();
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(still_running, "daemon exited when the tray was unavailable");
+    assert!(status.status.success(), "{}", String::from_utf8_lossy(&status.stderr));
+}

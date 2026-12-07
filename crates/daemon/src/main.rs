@@ -70,7 +70,8 @@ async fn daemon(no_tray: bool) -> ExitCode {
             _ = hup.recv() => { cfg_tx.send_replace(Config::load(&cfg_path)); }
             _ = term.recv() => break,
             _ = int.recv() => break,
-            _ = quit_rx.recv() => break,
+            // None = the tray stopped (e.g. no tray host): keep running, only an explicit Quit exits
+            Some(()) = quit_rx.recv() => break,
         }
     }
     let _ = std::fs::remove_file(&sock);
