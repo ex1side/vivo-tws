@@ -7546,7 +7546,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vivo-ipc"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -7556,7 +7556,7 @@ dependencies = [
 
 [[package]]
 name = "vivo-proto"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -7564,7 +7564,7 @@ dependencies = [
 
 [[package]]
 name = "vivo-tws"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bluer",
  "chrono",
@@ -7580,11 +7580,12 @@ dependencies = [
  "toml 1.2.3+spec-1.1.0",
  "vivo-ipc",
  "vivo-proto",
+ "zbus 5.19.0",
 ]
 
 [[package]]
 name = "vivo-tws-gui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "gpui-kit",
  "serde_json",

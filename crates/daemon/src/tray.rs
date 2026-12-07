@@ -194,7 +194,9 @@ pub async fn run_tray(
     quit: mpsc::Sender<()>,
 ) {
     let (tray, mut actions) = VivoTray::new(state.borrow_and_update().clone());
-    let tray_handle = match tray.spawn().await {
+    // At login the service often starts before the panel's tray host: keep waiting
+    // for it instead of giving up (the icon appears as soon as a host shows up).
+    let tray_handle = match tray.assume_sni_available(true).spawn().await {
         Ok(h) => h,
         Err(e) => {
             eprintln!("vivo-tws: system tray unavailable ({e}); running without it");
